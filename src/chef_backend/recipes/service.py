@@ -17,11 +17,12 @@ from chef_backend.recipes.search import search_recipes
 # Search bounds, the same for the HTTP API and the MCP tools.
 MAX_SEARCH_LIMIT = 50
 MAX_QUERY_CHARS = 200
+MAX_RECIPE_ID_CHARS = 128
 
 _OLDEST = datetime.min.replace(tzinfo=UTC)
 # Firestore auto-ids and the migrated RTDB push ids. Anything else, in particular a
 # "/", would make document() address a different path than a recipe.
-_RECIPE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_RECIPE_ID = re.compile(rf"[A-Za-z0-9_-]{{1,{MAX_RECIPE_ID_CHARS}}}")
 
 
 class Scope(StrEnum):

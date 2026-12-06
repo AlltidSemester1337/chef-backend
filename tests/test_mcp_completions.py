@@ -6,6 +6,8 @@ One completion handler answers for:
   ingredient names; scope all, newest first). Each suggestion is the whole new
   argument value: the ids already typed, joined with ", ", then the suggested id.
   Ids already typed are not suggested again. An empty fragment suggests everything.
+  Once MAX_SHOPPING_RECIPES distinct ids are typed, or the value is longer than such a
+  list can be (MAX_RECIPE_IDS_CHARS), there are no suggestions.
 - resource template chef://recipes/{recipe_id}, argument recipe_id: the same match,
   each suggestion just the id.
 - prompt plan_week, argument days: "1" to "7", those starting with what is typed.
@@ -30,9 +32,10 @@ from mcp_support import (
 
 from chef_backend.main import create_app
 from chef_backend.mcp_server.auth import get_mcp_token_verifier
-from chef_backend.mcp_server.completions import MAX_SUGGESTIONS
+from chef_backend.mcp_server.completions import MAX_RECIPE_IDS_CHARS, MAX_SUGGESTIONS
+from chef_backend.mcp_server.prompts import MAX_SHOPPING_RECIPES
 from chef_backend.recipes.routes import get_recipe_service
-from chef_backend.recipes.service import RecipeService
+from chef_backend.recipes.service import MAX_RECIPE_ID_CHARS, RecipeService
 
 SHOPPING = {"type": "ref/prompt", "name": "shopping_list"}
 PLAN = {"type": "ref/prompt", "name": "plan_week"}
@@ -147,6 +150,43 @@ def test_typed_ids_do_not_count_towards_the_cap(
 
 def test_leading_separators_are_ignored(mcp: McpClient) -> None:
     assert values(mcp.complete(SHOPPING, "recipe_ids", " mine,")) == ["mine, theirs-shared"]
+
+
+def test_a_long_list_ending_in_a_separator_is_capped_with_the_full_total(
+    mcp: McpClient, repository: FakeRecipeRepository
+) -> None:
+    repository.recipes += [recipe(f"extra-{n}", ME, day=10 + n) for n in range(MAX_SUGGESTIONS + 5)]
+    typed = [f"{n}".rjust(MAX_RECIPE_ID_CHARS, "x") for n in range(MAX_SHOPPING_RECIPES - 1)]
+    prefix = "".join(f"{recipe_id}, " for recipe_id in typed)
+
+    found = completion(mcp.complete(SHOPPING, "recipe_ids", prefix))
+
+    assert len(found["values"]) == MAX_SUGGESTIONS
+    assert found["values"][0] == f"{prefix}extra-{MAX_SUGGESTIONS + 4}"
+    assert (found.get("hasMore"), found.get("total")) == (True, MAX_SUGGESTIONS + 7)
+
+
+@pytest.mark.parametrize("fragment", ["", "mi"])
+def test_nothing_is_suggested_once_the_list_is_full(mcp: McpClient, fragment: str) -> None:
+    full = ", ".join(f"id-{n}" for n in range(MAX_SHOPPING_RECIPES))
+
+    assert values(mcp.complete(SHOPPING, "recipe_ids", f"{full}, {fragment}")) == []
+
+
+def test_a_repeated_id_does_not_fill_the_list(mcp: McpClient) -> None:
+    almost_full = ", ".join(["mine", *(f"id-{n}" for n in range(MAX_SHOPPING_RECIPES - 2))])
+
+    found = values(mcp.complete(SHOPPING, "recipe_ids", f"{almost_full}, mine, "))
+
+    assert found == [f"{almost_full}, mine, theirs-shared"]
+
+
+def test_a_value_longer_than_any_valid_list_gets_no_suggestions(mcp: McpClient) -> None:
+    oversized = "mine, " * (MAX_RECIPE_IDS_CHARS // len("mine, ") + 1)
+    assert len(oversized) > MAX_RECIPE_IDS_CHARS
+
+    assert values(mcp.complete(SHOPPING, "recipe_ids", oversized)) == []
+    assert values(mcp.complete(SHOPPING, "recipe_ids", "x" * 3_000_000 + ",")) == []
 
 
 # --- The recipe resource template --------------------------------------------------------

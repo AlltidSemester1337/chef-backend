@@ -19,6 +19,9 @@ from chef_backend.mcp_server.resources import RECIPE_URI_TEMPLATE, recipe_markdo
 from chef_backend.recipes.service import RecipeService
 from chef_backend.recipes.views import RecipeView
 
+# How many recipes one shopping list may combine.
+MAX_SHOPPING_RECIPES = 10
+
 
 def register_prompts(mcp: ChefMCP, recipe_service: Callable[[], RecipeService]) -> None:
     """Add the prompts to `mcp`. Call `recipe_service()` inside, per call."""
@@ -67,7 +70,7 @@ def register_prompts(mcp: ChefMCP, recipe_service: Callable[[], RecipeService]) 
         if not servings.isdigit() or not 1 <= int(servings) <= 20:
             raise PromptError("servings must be a whole number from 1 to 20")
         ids = list(dict.fromkeys(recipe_ids.replace(",", " ").split()))
-        if not 1 <= len(ids) <= 10:
+        if not 1 <= len(ids) <= MAX_SHOPPING_RECIPES:
             raise PromptError("recipe_ids must list 1 to 10 recipe ids")
 
         uid = current_uid()
