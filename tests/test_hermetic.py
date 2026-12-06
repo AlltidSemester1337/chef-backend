@@ -82,4 +82,4 @@ def test_vertex_calls_cannot_find_credentials() -> None:
     client = genai.Client(vertexai=True, project="my-real-project", location="global")
 
     with pytest.raises(RuntimeError, match=NO_CREDENTIALS):
-        client.models.generate_content(model="gemini-2.5-flash-image", contents="x")
+        client.models.generate_content(model="gemini-3.1-flash-image", contents="x")

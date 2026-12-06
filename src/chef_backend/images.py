@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 MAX_RECIPE_CHARS = 8_000
 JPEG_QUALITY = 90
+# Billed per output resolution; 1K is plenty for a recipe card and keeps the cost down.
+IMAGE_SIZE = "1K"
 IMAGE_PROMPT_TEMPLATE = (
     "As a professional photographer specializing in 100mm Macro lens natural lighting food "
     "photography, create a photorealistic, colorful, visually appealing image of a single "
@@ -78,7 +80,10 @@ class VertexImageGenerator:
             response = self._client.models.generate_content(
                 model=self._model,
                 contents=prompt,
-                config=types.GenerateContentConfig(response_modalities=["TEXT", "IMAGE"]),
+                config=types.GenerateContentConfig(
+                    response_modalities=["TEXT", "IMAGE"],
+                    image_config=types.ImageConfig(image_size=IMAGE_SIZE),
+                ),
             )
         except genai_errors.APIError as error:
             raise UpstreamError(f"image request failed: HTTP {error.code}") from error

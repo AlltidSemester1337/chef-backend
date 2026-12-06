@@ -125,6 +125,7 @@ def test_vertex_asks_for_an_image_from_the_configured_model() -> None:
     assert call["model"] == "gemini-test-image"
     assert call["contents"] == "a prompt"
     assert "IMAGE" in call["config"].response_modalities
+    assert call["config"].image_config.image_size == "1K"
 
 
 @pytest.mark.parametrize(

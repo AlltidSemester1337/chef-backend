@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     # Firebase. The bucket name is project-specific config, so it has no default.
     storage_bucket: str | None = None
     vertex_location: str = "global"
-    image_model: str = "gemini-2.5-flash-image"
+    image_model: str = "gemini-3.1-flash-image"
 
     # Public base URL of this service: the MCP resource and OAuth issuer identifier.
     # Project-specific (the Cloud Run URL), so the default is for local runs only.
