@@ -14,6 +14,7 @@ At most MAX_SUGGESTIONS values; when there are more, hasMore is true and total i
 the number of matches. Only recipes the user may see are suggested.
 """
 
+import asyncio
 from collections.abc import Iterator
 from typing import Any
 
@@ -31,6 +32,7 @@ from mcp_support import (
 from chef_backend.main import create_app
 from chef_backend.mcp_server.auth import get_mcp_token_verifier
 from chef_backend.mcp_server.completions import MAX_SUGGESTIONS
+from chef_backend.recipes.models import Recipe
 from chef_backend.recipes.routes import get_recipe_service
 from chef_backend.recipes.service import RecipeService
 
@@ -155,6 +157,37 @@ def test_leading_separators_are_ignored(mcp: McpClient) -> None:
 def test_the_recipe_uri_completes_to_bare_ids(mcp: McpClient) -> None:
     assert values(mcp.complete(RECIPE, "recipe_id", "theirs")) == ["theirs-shared"]
     assert values(mcp.complete(RECIPE, "recipe_id", "")) == ["theirs-shared", "mine"]
+
+
+# --- Threading ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ref", "argument"), [(SHOPPING, "recipe_ids"), (RECIPE, "recipe_id")], ids=["prompt", "uri"]
+)
+def test_recipe_lookups_run_off_the_event_loop(
+    mcp: McpClient,
+    repository: FakeRecipeRepository,
+    monkeypatch: pytest.MonkeyPatch,
+    ref: dict[str, str],
+    argument: str,
+) -> None:
+    # Firestore reads block; on the event loop they would stall every other request.
+    on_event_loop: list[bool] = []
+    list_by_owner = repository.list_by_owner
+
+    def recording(uid: str) -> list[Recipe]:
+        try:
+            asyncio.get_running_loop()
+            on_event_loop.append(True)
+        except RuntimeError:
+            on_event_loop.append(False)
+        return list_by_owner(uid)
+
+    monkeypatch.setattr(repository, "list_by_owner", recording)
+
+    assert values(mcp.complete(ref, argument, "mine")) == ["mine"]
+    assert on_event_loop == [False]
 
 
 # --- plan_week: days ---------------------------------------------------------------------

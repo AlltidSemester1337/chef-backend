@@ -4,11 +4,14 @@ A client sends completion/complete with a reference (a prompt, or a resource
 template), the argument's name and what the user has typed so far; the server
 answers with up to 100 values. A value replaces the whole argument, and there is no
 separate display label, so suggestions are the values themselves.
+
+Recipe lookups block on Firestore, so they run in a worker thread.
 """
 
 import re
 from collections.abc import Callable
 
+import anyio.to_thread
 from mcp.types import (
     Completion,
     CompletionArgument,
@@ -39,9 +42,13 @@ def register_completions(mcp: ChefMCP, recipe_service: Callable[[], RecipeServic
     ) -> Completion | None:
         match ref, argument.name:
             case PromptReference(name="shopping_list"), "recipe_ids":
-                return capped(recipe_id_lists(recipe_service(), argument.value))
+                return await anyio.to_thread.run_sync(
+                    lambda: capped(recipe_id_lists(recipe_service(), argument.value))
+                )
             case ResourceTemplateReference(uri=uri), "recipe_id" if uri == RECIPE_URI_TEMPLATE:
-                return capped(matching_ids(recipe_service(), argument.value))
+                return await anyio.to_thread.run_sync(
+                    lambda: capped(matching_ids(recipe_service(), argument.value))
+                )
             case PromptReference(name="plan_week"), "days":
                 return capped([day for day in DAYS if day.startswith(argument.value)])
             case _:
