@@ -48,8 +48,10 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "RUF"]
 
 [tool.pyright]
 include = ["src", "tests"]
+extraPaths = ["src", "scripts"]
 typeCheckingMode = "standard"
 strict = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]

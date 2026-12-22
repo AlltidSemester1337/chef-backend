@@ -30,6 +30,7 @@ from chef_backend.ai.dependencies import (
     get_quota_store,
     get_today,
 )
+from chef_backend.ai_marking import AI_GENERATED_XMP
 from chef_backend.auth import AuthenticatedUser, get_current_user
 from chef_backend.budget import BudgetStore, UsageKind, check_budget
 from chef_backend.config import get_settings
@@ -95,11 +96,16 @@ class VertexImageGenerator:
 
 
 def to_jpeg(image: bytes) -> bytes:
-    """Re-encode whatever the model returned as an RGB JPEG, like the apps did."""
+    """Re-encode what the model returned as an RGB JPEG, marked as AI-generated.
+
+    Re-encoding drops any metadata from the model, so the mark is written here.
+    """
     try:
         with Image.open(io.BytesIO(image)) as decoded:
             output = io.BytesIO()
-            decoded.convert("RGB").save(output, format="JPEG", quality=JPEG_QUALITY)
+            decoded.convert("RGB").save(
+                output, format="JPEG", quality=JPEG_QUALITY, xmp=AI_GENERATED_XMP
+            )
             return output.getvalue()
     except (UnidentifiedImageError, OSError) as error:
         raise UpstreamError("the model returned data that is not an image") from error
