@@ -73,4 +73,4 @@ def complete(
         logger.exception("AI provider call failed (purpose=%s)", request.purpose.value)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "upstream_error") from None
 
-    return CompletionResponse(content=completion.content)
+    return CompletionResponse(content=completion.content, model=config.model)

@@ -75,3 +75,6 @@ class CompletionRequest(BaseModel):
 
 class CompletionResponse(BaseModel):
     content: str
+    # The model that wrote the content. The apps store it with what they save, to mark it as
+    # AI-generated (aiModel in chef/.ai/firestore-schema.md).
+    model: str

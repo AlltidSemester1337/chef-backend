@@ -60,6 +60,8 @@ class RecipeSummaryView(_View):
     is_mine: bool
     is_favourite: bool
     updated_at: datetime | None
+    ai_generated: bool | None
+    ai_model: str | None
 
     @classmethod
     def of(cls, recipe: Recipe, viewer_uid: str) -> "RecipeSummaryView":
@@ -105,6 +107,8 @@ class VariantView(_View):
     instructions: list[str]
     tips_and_tricks: str
     nutrients_per_serving: list[IngredientView]
+    ai_generated: bool | None
+    ai_model: str | None
 
     @classmethod
     def of(cls, variant: RecipeVariant) -> "VariantView":
@@ -123,6 +127,8 @@ class VariantView(_View):
             instructions=list(variant.instructions),
             tips_and_tricks=variant.tips_and_tricks,
             nutrients_per_serving=[IngredientView.of(n) for n in variant.nutrients_per_serving],
+            ai_generated=variant.ai_generated,
+            ai_model=variant.ai_model,
         )
 
 
@@ -148,4 +154,6 @@ def _summary_fields(recipe: Recipe, viewer_uid: str) -> dict[str, object]:
         "is_mine": recipe.uid == viewer_uid,
         "is_favourite": recipe.is_favourite,
         "updated_at": recipe.updated_at,
+        "ai_generated": recipe.ai_generated,
+        "ai_model": recipe.ai_model,
     }

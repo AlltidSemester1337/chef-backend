@@ -68,6 +68,9 @@ class Recipe(_Document):
     instructions: TextList = []
     nutrients_per_serving: IngredientList = Field(default=[], alias="nutrientsPerServing")
     updated_at: datetime | None = Field(default=None, alias="updatedAt")
+    # True = AI-generated text. None = unknown (older recipes), which is not the same as False.
+    ai_generated: bool | None = Field(default=None, alias="aiGenerated")
+    ai_model: str | None = Field(default=None, alias="aiModel")
 
 
 class RecipeVariant(_Document):
@@ -85,6 +88,9 @@ class RecipeVariant(_Document):
     difficulty: Difficulty | None = None
     instructions: TextList = []
     tips_and_tricks: Text = Field(default="", alias="tipsAndTricks")
+    # As in Recipe.
+    ai_generated: bool | None = Field(default=None, alias="aiGenerated")
+    ai_model: str | None = Field(default=None, alias="aiModel")
 
 
 def parse_recipe(doc_id: str, data: Mapping[str, Any]) -> Recipe | None:
