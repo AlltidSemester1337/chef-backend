@@ -16,6 +16,7 @@ from pydantic import Field
 from chef_backend.mcp_server.auth import current_uid
 from chef_backend.mcp_server.base import ChefMCP
 from chef_backend.recipes.service import MAX_QUERY_CHARS, MAX_SEARCH_LIMIT, RecipeService, Scope
+from chef_backend.recipes.similarity import RecipeFinder
 from chef_backend.recipes.views import (
     RecipeSearchResponse,
     RecipeSummaryView,
@@ -35,13 +36,19 @@ RecipeId = Annotated[
 ]
 
 
-def register_tools(mcp: ChefMCP, recipe_service: Callable[[], RecipeService]) -> None:
-    """Add the recipe tools to `mcp`. Call `recipe_service()` inside a tool, per call."""
+def register_tools(
+    mcp: ChefMCP,
+    recipe_service: Callable[[], RecipeService],
+    recipe_finder: Callable[[], RecipeFinder],
+) -> None:
+    """Add the recipe tools to `mcp`. Call `recipe_service()` and
+    `recipe_finder()` inside a tool, per call."""
 
     @mcp.tool(
         description="Get one recipe in full: ingredients with quantity and unit, "
         "step-by-step instructions, tips, servings and nutrients per serving. "
-        "Use the id from search_recipes. 'recipe_not_found' means the id does not exist "
+        "Use the id from search_recipes. "
+        "'recipe_not_found' means the id does not exist "
         "or is not visible to the user; do not retry it.",
         annotations=READ_ONLY,
     )
@@ -53,20 +60,24 @@ def register_tools(mcp: ChefMCP, recipe_service: Callable[[], RecipeService]) ->
         return RecipeView.of(recipe=recipe, viewer_uid=uid)
 
     @mcp.tool(
-        description="Find recipes by keywords. Returns short summaries (title, summary, "
-        "tags, times, isMine, isFavourite = shared with the community), newest first. "
-        "Every word must occur in the title, a tag or an ingredient name; partial words "
-        "match ('chick' finds 'chickpeas'). Use 1-3 specific keywords such as an "
-        "ingredient, dish or tag ('chicken curry', 'vegetarian'), not a sentence. If "
-        "nothing matches, retry with fewer or different words before concluding there "
-        "is no such recipe. Use get_recipe for ingredients and instructions.",
+        description="Find recipes by hybrid search (semantic and keyword search). "
+        "Returns short summaries (title, summary, "
+        "tags, times, isMine, isFavourite = shared with the community). "
+        "Both keyword and free text search is supported, "
+        "results are ranked with best match first. "
+        "Later hits may be loose matches: "
+        "leave them out of the answer unless nothing fits better. "
+        "Also supports searching via tag or an ingredient name; partial words "
+        "match ('chick' finds 'chickpeas'). "
+        "Use get_recipe for ingredients and instructions.",
         annotations=READ_ONLY,
     )
     def search_recipes(
         query: Annotated[
             str,
             Field(
-                description="1-3 English keywords. Empty lists every recipe in the scope.",
+                description="Keyword or free text search query in English. "
+                "Empty lists every recipe in the scope.",
                 max_length=MAX_QUERY_CHARS,
             ),
         ] = "",
@@ -95,7 +106,7 @@ def register_tools(mcp: ChefMCP, recipe_service: Callable[[], RecipeService]) ->
         ] = 10,
     ) -> RecipeSearchResponse:
         uid = current_uid()
-        recipes = recipe_service().search(uid=uid, query=query, scope=Scope(scope), limit=limit)
+        recipes = recipe_finder().search(uid=uid, query=query, scope=Scope(scope), limit=limit)
         recipes_view = [RecipeSummaryView.of(recipe=r, viewer_uid=uid) for r in recipes]
         return RecipeSearchResponse(recipes=recipes_view)
 

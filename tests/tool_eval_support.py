@@ -1,7 +1,9 @@
 """Harness for the tool evaluations (test_tool_evals.py): Claude against the real MCP server.
 
 The server runs in-process with synthetic recipes and fakes for saving, exactly as
-in the MCP tests, so nothing reaches Firestore and nothing is really saved. Only
+in the MCP tests, so nothing reaches Firestore and nothing is really saved.
+Similarity search uses the word-overlap FakeEmbedder, not Vertex AI, so cases
+that depend on real meaning (no shared words) can fail here and still work live. Only
 the model is real: each case sends one user message to the Anthropic API with the
 server's own tools and instructions, runs every tool call against the server, and
 records what happened in a Transcript for the case to check.
@@ -17,7 +19,12 @@ from datetime import date, timedelta
 from typing import Any, cast
 
 from anthropic import Anthropic
-from anthropic.types import MessageParam, ToolParam, ToolResultBlockParam
+from anthropic.types import (
+    MessageParam,
+    ThinkingConfigParam,
+    ToolParam,
+    ToolResultBlockParam,
+)
 from fastapi.testclient import TestClient
 from mcp_support import (
     BASE_URL,
@@ -28,6 +35,7 @@ from mcp_support import (
     FakeRecipeRepository,
     McpClient,
 )
+from similarity_support import FakeEmbedder, InMemoryEmbeddingStore
 from test_mcp_save_recipe import RepositoryBackedStore
 from test_recipe_saving import FakeBudget, FakeGenerator, FakeImageStore
 
@@ -42,9 +50,16 @@ from chef_backend.recipes.models import Recipe
 from chef_backend.recipes.routes import get_recipe_service
 from chef_backend.recipes.saving import RecipeSaver, SaveLimits, get_recipe_saver
 from chef_backend.recipes.service import RecipeService
+from chef_backend.recipes.similarity import RecipeFinder, get_recipe_finder
 
 MODEL = os.environ.get("TOOL_EVAL_MODEL", "claude-haiku-5-5")
 MAX_TURNS = 8
+# Room for the model's thinking as well as its answer.
+MAX_TOKENS = 16_000
+# Adaptive thinking, with a readable summary instead of the default empty text: the
+# summary is what explains a failing case ("why did it pick search_recipes?"). Thinking
+# is billed the same whether or not it is shown.
+THINKING: ThinkingConfigParam = {"type": "adaptive", "display": "summarized"}
 TODAY = date(2026, 11, 8)
 
 
@@ -106,6 +121,8 @@ class ToolCall:
     name: str
     arguments: dict[str, Any]
     is_error: bool
+    # The summary of the model's thinking before this call (only on a turn's first call).
+    thought: str = ""
 
 
 @dataclass
@@ -113,6 +130,8 @@ class Transcript:
     calls: list[ToolCall] = field(default_factory=list[ToolCall])
     # The model's last text: its answer to the user (or its question back).
     answer: str = ""
+    # The summary of its thinking before that answer.
+    thought: str = ""
     repository: FakeRecipeRepository = field(default_factory=FakeRecipeRepository)
 
     def calls_to(self, name: str) -> list[ToolCall]:
@@ -134,18 +153,23 @@ class Transcript:
 
     def __str__(self) -> str:
         """For assertion messages: what the model did and said."""
-        lines = [
-            f"{call.name}({json.dumps(call.arguments, ensure_ascii=False)})"
-            + (" -> error" if call.is_error else "")
-            for call in self.calls
-        ]
+        lines: list[str] = []
+        for call in self.calls:
+            if call.thought:
+                lines.append(f"  thought: {_shortened(call.thought)}")
+            lines.append(
+                f"{call.name}({json.dumps(call.arguments, ensure_ascii=False)})"
+                + (" -> error" if call.is_error else "")
+            )
+        if self.thought:
+            lines.append(f"  thought: {_shortened(self.thought)}")
         # The end matters most: that is where the model asks back or says what it did.
-        answer = (
-            self.answer
-            if len(self.answer) <= 800
-            else f"{self.answer[:300]} [...] {self.answer[-500:]}"
-        )
-        return "\n".join([*lines, f"answer: {answer}"])
+        return "\n".join([*lines, f"answer: {_shortened(self.answer)}"])
+
+
+def _shortened(text: str) -> str:
+    """Long texts keep their start and, mostly, their end."""
+    return text if len(text) <= 800 else f"{text[:300]} [...] {text[-500:]}"
 
 
 # --- Running a conversation --------------------------------------------------------------
@@ -161,6 +185,7 @@ def _server(repository: FakeRecipeRepository) -> tuple[TestClient, McpClient]:
         FakeImageStore,
         SaveLimits(daily_saves=5, daily_images=5),
     )
+    finder = RecipeFinder(RecipeService(repository), FakeEmbedder(), InMemoryEmbeddingStore())
     app = create_app()
     app.dependency_overrides.update(
         {
@@ -168,6 +193,7 @@ def _server(repository: FakeRecipeRepository) -> tuple[TestClient, McpClient]:
             get_recipe_service: lambda: RecipeService(repository),
             get_recipe_saver: lambda: saver,
             get_today: lambda: TODAY,
+            get_recipe_finder: lambda: finder,
         }
     )
     http = TestClient(app, base_url=BASE_URL)
@@ -216,18 +242,33 @@ def run(prompt: str, client: Anthropic | None = None) -> Transcript:
         messages: list[MessageParam] = [{"role": "user", "content": prompt}]
         for _ in range(MAX_TURNS):
             response = client.messages.create(
-                model=MODEL, max_tokens=2048, system=system, tools=tools, messages=messages
+                model=MODEL,
+                max_tokens=MAX_TOKENS,
+                thinking=THINKING,
+                system=system,
+                tools=tools,
+                messages=messages,
             )
+            # The whole content goes back, thinking blocks included, as the API expects.
             messages.append({"role": "assistant", "content": response.content})
+            thought = " ".join(b.thinking for b in response.content if b.type == "thinking")
             transcript.answer = "".join(b.text for b in response.content if b.type == "text")
             tool_uses = [b for b in response.content if b.type == "tool_use"]
             if not tool_uses:
+                transcript.thought = thought.strip()
                 break
             results: list[ToolResultBlockParam] = []
-            for use in tool_uses:
+            for n, use in enumerate(tool_uses):
                 arguments = cast(dict[str, Any], use.input)
                 result = mcp.call(use.name, **arguments)
-                transcript.calls.append(ToolCall(use.name, arguments, result["isError"]))
+                transcript.calls.append(
+                    ToolCall(
+                        use.name,
+                        arguments,
+                        result["isError"],
+                        thought=thought.strip() if n == 0 else "",
+                    )
+                )
                 results.append(
                     {
                         "type": "tool_result",

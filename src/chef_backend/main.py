@@ -34,6 +34,7 @@ from chef_backend.recipes.routes import get_recipe_service
 from chef_backend.recipes.routes import router as recipes_router
 from chef_backend.recipes.saving import RecipeSaver, get_recipe_saver
 from chef_backend.recipes.service import RecipeService
+from chef_backend.recipes.similarity import RecipeFinder, get_recipe_finder
 from chef_backend.telemetry import shutdown_tracing
 from chef_backend.tts import get_speech_synthesizer
 from chef_backend.tts import router as tts_router
@@ -55,6 +56,7 @@ def check_production_config() -> None:
     get_preferences_reader()
     get_recipe_service()
     get_recipe_saver()
+    get_recipe_finder()
     get_oauth_provider()
     get_token_verifier()
 
@@ -104,6 +106,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def resolve_today() -> date:
         return app.dependency_overrides.get(get_today, get_today)()
 
+    def resolve_recipe_finder() -> RecipeFinder:
+        return app.dependency_overrides.get(get_recipe_finder, get_recipe_finder)()
+
     def resolve_oauth_provider() -> ChefOAuthProvider:
         return app.dependency_overrides.get(get_oauth_provider, get_oauth_provider)()
 
@@ -120,6 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         resolve_recipe_service,
         resolve_recipe_saver,
         resolve_today,
+        resolve_recipe_finder,
     )
     # The router's fallback for paths no route matches: /mcp and the OAuth metadata under
     # /.well-known must sit at the top level, and every FastAPI route (also ones added

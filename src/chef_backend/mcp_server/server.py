@@ -33,6 +33,7 @@ from chef_backend.mcp_server.tools import register_tools
 from chef_backend.mcp_server.write_tools import register_write_tools
 from chef_backend.recipes.saving import RecipeSaver
 from chef_backend.recipes.service import RecipeService
+from chef_backend.recipes.similarity import RecipeFinder
 
 MCP_PATH = "/mcp"
 
@@ -176,6 +177,7 @@ def build_mcp(
     recipe_service: Callable[[], RecipeService],
     recipe_saver: Callable[[], RecipeSaver],
     today: Callable[[], date],
+    recipe_finder: Callable[[], RecipeFinder],
 ) -> ChefMCP:
     mcp = ChefMCP(
         "Chef",
@@ -183,7 +185,10 @@ def build_mcp(
             "Chef holds the user's recipes and recipes shared by the community. "
             "Recipes are stored in English: translate search words to English, but answer "
             "the user in their own language. Typical flow: search_recipes to find "
-            "candidates, then get_recipe for the one or few recipes you need in full."
+            "candidates, then get_recipe for the one or few recipes you need in full. "
+            "Once found, if requested by user, "
+            "create and save a user owned copy of community recipe or "
+            "variants of the same user owned recipe."
         ),
         token_verifier=_LazyTokenVerifier(token_verifier),
         auth=AuthSettings(
@@ -193,7 +198,7 @@ def build_mcp(
             validate_token_resource=True,
         ),
     )
-    register_tools(mcp, recipe_service)
+    register_tools(mcp, recipe_service, recipe_finder)
     register_resources(mcp, recipe_service)
     register_prompts(mcp, recipe_service)
     register_completions(mcp, recipe_service)

@@ -92,3 +92,38 @@ def test_a_saving_model_saves_into_the_fake_repository_only() -> None:
 
     assert transcript.saved_variant_labels("chana") == ["For two"]
     assert transcript.saved_recipes() == []
+
+
+def thinking(text: str) -> dict[str, Any]:
+    return {"type": "thinking", "thinking": text, "signature": "sig"}
+
+
+def test_the_model_thinking_is_asked_for_and_shown_with_each_turn() -> None:
+    scripted = ScriptedClient(
+        ScriptedMessages(
+            [
+                message(
+                    thinking("A dish name, so keywords."),
+                    tool_use("u1", "search_recipes", query="chana"),
+                    tool_use("u2", "search_recipes", query="masala"),
+                ),
+                message(thinking("Found it."), {"type": "text", "text": "Chana masala."}),
+            ]
+        )
+    )
+
+    transcript = run("Chana?", client=cast(Anthropic, scripted))
+
+    requests = scripted.messages.requests
+    assert requests[0]["thinking"] == {"type": "adaptive", "display": "summarized"}
+    # The thinking blocks go back to the model unchanged.
+    assert requests[1]["messages"][1]["content"][0].type == "thinking"
+    assert [c.thought for c in transcript.calls] == ["A dish name, so keywords.", ""]
+    assert transcript.thought == "Found it."
+    assert str(transcript).splitlines() == [
+        "  thought: A dish name, so keywords.",
+        'search_recipes({"query": "chana"})',
+        'search_recipes({"query": "masala"})',
+        "  thought: Found it.",
+        "answer: Chana masala.",
+    ]
