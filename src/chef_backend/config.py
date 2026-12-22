@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     vertex_location: str = "global"
     image_model: str = "gemini-3.1-flash-image"
 
+    # Recipe embeddings for similarity search (Vertex AI, ADC). An EU region rather than
+    # the global endpoint, so recipe text is processed in the EU.
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 768
+    embedding_location: str = "europe-north1"
+    # Texts per Vertex request. gemini-embedding-001 may accept only one; requests then
+    # run a few at a time in parallel instead.
+    embedding_batch_size: int = 1
+
     # Public base URL of this service: the MCP resource and OAuth issuer identifier.
     # Project-specific (the Cloud Run URL), so the default is for local runs only.
     public_base_url: str = "http://localhost:8080"

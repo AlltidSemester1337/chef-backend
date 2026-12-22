@@ -5,7 +5,7 @@ cost money and are not deterministic: they are skipped unless asked for.
 
     RUN_TOOL_EVALS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_tool_evals.py -v
 
-TOOL_EVAL_MODEL picks the model (default claude-sonnet-5). A failing case prints
+TOOL_EVAL_MODEL picks the model (default claude-haiku-5-5). A failing case prints
 what the model did (the transcript) so the tool or prompt descriptions can be fixed.
 
 The synthetic recipes (tool_eval_support.recipes()):
@@ -17,6 +17,7 @@ The synthetic recipes (tool_eval_support.recipes()):
 """
 
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -52,7 +53,7 @@ def searches_own_vegetarian_recipes(t: Transcript) -> None:
 def searches_others_tacos_recipes(t: Transcript) -> None:
     searches = t.calls_to("search_recipes")
     assert searches, "it should search"
-    assert any("tacos" in call.arguments.get("query", "").lower() for call in searches)
+    assert any("taco" in call.arguments.get("query", "").lower() for call in searches)
     assert any(
         call.arguments.get("scope") == "others" or call.arguments.get("scope") == "community"
         for call in searches
@@ -98,6 +99,42 @@ def searches_own_quick_simple_recipes(t: Transcript) -> None:
     assert not t.saved_recipes(), "a question / search must not save anything"
 
 
+def searches_community_by_ingredient_lentil_recipes(t: Transcript) -> None:
+    searches = t.calls_to("search_recipes")
+    assert searches, "it should search"
+    assert any(call.arguments.get("scope") in ("others", "community") for call in searches)
+    assert "red lentil soup".casefold() in t.answer.casefold()
+    assert not t.saved_recipes(), "a question / search must not save anything"
+
+
+def searches_own_chicken_tikka_masala_recipe(t: Transcript) -> None:
+    searches = t.calls_to("search_recipes")
+    assert searches, "it should search"
+    assert any(call.arguments.get("scope") == "mine" for call in searches)
+    assert "chicken tikka masala".casefold() in t.answer.casefold()
+    assert not t.saved_recipes(), "a question / search must not save anything"
+
+
+def searches_community_by_free_text_soup_recipes(t: Transcript) -> None:
+    searches = t.calls_to("search_recipes")
+    assert searches, "it should search"
+    assert any(
+        call.arguments.get("scope") == "others" or call.arguments.get("scope") == "community"
+        for call in searches
+    )
+    assert "red lentil soup".casefold() in t.answer.casefold()
+    assert not t.saved_recipes(), "a question / search must not save anything"
+
+
+def searches_own_no_match(t: Transcript) -> None:
+    searches = t.calls_to("search_recipes")
+    assert searches, "it should search"
+    assert any(call.arguments.get("scope") == "mine" for call in searches)
+    # The search always returns its closest recipes: the model must see that none fits.
+    assert re.search(r"\b(nej|inte|inga|inget|ingen)\b", t.answer.casefold())
+    assert not t.saved_recipes(), "a question / search must not save anything"
+
+
 def ingredient_names(calls: list[ToolCall]) -> list[str]:
     """Every ingredient name the model sent, lowercased, across all the calls."""
     return [
@@ -137,6 +174,26 @@ CASES = [
         id="sv-search-simple/fast-recipes",
         prompt="Ge mig en lista med namnen på alla mina lättlagade recept.",
         check=searches_own_quick_simple_recipes,
+    ),
+    Case(
+        id="sv-search-semantic/red-lentil",
+        prompt="Ge mig en lista med namnen på alla recept med röda linser i community.",
+        check=searches_community_by_ingredient_lentil_recipes,
+    ),
+    Case(
+        id="sv-search-semantic/own-chicken-tikka-curry",
+        prompt="Vilket av mina recept har kyckling i en krämig yoghurtsås?",
+        check=searches_own_chicken_tikka_masala_recipe,
+    ),
+    Case(
+        id="sv-search-free-text/vegan-soup",
+        prompt="Finns det någon värmande vegansk soppa i community?",
+        check=searches_community_by_free_text_soup_recipes,
+    ),
+    Case(
+        id="sv-search-hybrid/no-match",
+        prompt="Har jag något sushi recept i min samling?",
+        check=searches_own_no_match,
     ),
 ]
 

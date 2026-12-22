@@ -39,7 +39,7 @@ class RecipeService:
         self._repository = repository
 
     def search(self, uid: str, query: str, scope: Scope, limit: int) -> list[Recipe]:
-        return search_recipes(self._candidates(uid, scope), query, limit)
+        return search_recipes(self.candidates(uid, scope), query, limit)
 
     def get(self, uid: str, recipe_id: str) -> Recipe | None:
         if not _RECIPE_ID.fullmatch(recipe_id):
@@ -53,7 +53,8 @@ class RecipeService:
             return None
         return self._repository.list_variants(recipe_id)
 
-    def _candidates(self, uid: str, scope: Scope) -> list[Recipe]:
+    def candidates(self, uid: str, scope: Scope) -> list[Recipe]:
+        """Every recipe in `scope` that the user may see, newest first."""
         match scope:
             case Scope.MINE:
                 return self._repository.list_by_owner(uid)

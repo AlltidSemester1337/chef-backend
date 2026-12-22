@@ -1,9 +1,10 @@
 """Spec for the MCP recipe tools (chef_backend.mcp_server.tools).
 
-Three read-only tools on top of RecipeService:
+Three read-only tools on top of RecipeService and RecipeFinder:
 - search_recipes(query="", scope="all", limit=10) -> {"recipes": [summary, ...]}
   scope: mine, community (all shared, own included), others (shared by anyone
-  else) or all (mine + community)
+  else) or all (mine + community). Best match first; without a query, newest first.
+  Ranking is covered by test_mcp_similarity.py and test_recipe_similarity.py
 - get_recipe(recipe_id) -> the full recipe
 - list_recipe_variants(recipe_id) -> {"variants": [variant, ...]}
 
@@ -26,11 +27,13 @@ from mcp_support import (
     McpClient,
     recipe,
 )
+from similarity_support import fake_recipe_finder
 
 from chef_backend.main import create_app
 from chef_backend.mcp_server.auth import get_mcp_token_verifier
 from chef_backend.recipes.routes import get_recipe_service
 from chef_backend.recipes.service import RecipeService
+from chef_backend.recipes.similarity import get_recipe_finder
 
 READ_TOOLS = {"search_recipes", "get_recipe", "list_recipe_variants"}
 WRITE_TOOLS = {"save_recipe", "save_recipe_variant"}  # see test_mcp_save_recipe.py and _variant.py
@@ -47,9 +50,11 @@ def verifier() -> FakeMcpTokenVerifier:
 
 @pytest.fixture
 def mcp(verifier: FakeMcpTokenVerifier) -> Iterator[McpClient]:
+    repository = FakeRecipeRepository()
     app = create_app()
     app.dependency_overrides[get_mcp_token_verifier] = lambda: verifier
-    app.dependency_overrides[get_recipe_service] = lambda: RecipeService(FakeRecipeRepository())
+    app.dependency_overrides[get_recipe_service] = lambda: RecipeService(repository)
+    app.dependency_overrides[get_recipe_finder] = lambda: fake_recipe_finder(repository)
     with TestClient(app, base_url=BASE_URL) as http:
         yield McpClient(http, verifier.issue())
 
@@ -132,7 +137,8 @@ def test_search_passes_query_scope_and_limit(mcp: McpClient) -> None:
         return [r["id"] for r in ok(mcp.call("search_recipes", **arguments))["recipes"]]
 
     assert ids(scope="community") == ["theirs-shared"]
-    assert ids(query="title mine") == ["mine"]
+    # The best match first, then looser ones: unlike the newest-first order without a query.
+    assert ids(query="title mine") == ["mine", "theirs-shared"]
     assert ids(limit=1) == ["theirs-shared"]
 
 
@@ -165,6 +171,7 @@ def mcp_with_my_shared_recipe(verifier: FakeMcpTokenVerifier) -> Iterator[McpCli
     app = create_app()
     app.dependency_overrides[get_mcp_token_verifier] = lambda: verifier
     app.dependency_overrides[get_recipe_service] = lambda: RecipeService(repository)
+    app.dependency_overrides[get_recipe_finder] = lambda: fake_recipe_finder(repository)
     with TestClient(app, base_url=BASE_URL) as http:
         yield McpClient(http, verifier.issue())
 

@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from mcp_support import BASE_URL, ME, OTHER, FakeMcpTokenVerifier, FakeRecipeRepository, McpClient
+from similarity_support import fake_recipe_finder
 from test_recipe_saving import FakeBudget, FakeGenerator, FakeImageStore
 
 from chef_backend.ai.dependencies import get_today
@@ -41,6 +42,7 @@ from chef_backend.recipes.saving import (
     variant_document,
 )
 from chef_backend.recipes.service import RecipeService
+from chef_backend.recipes.similarity import get_recipe_finder
 
 TODAY = date(2026, 11, 1)
 
@@ -118,6 +120,7 @@ def world() -> Iterator[World]:
         {
             get_mcp_token_verifier: lambda: verifier,
             get_recipe_service: lambda: RecipeService(repository),
+            get_recipe_finder: lambda: fake_recipe_finder(repository),
             get_recipe_saver: lambda: saver,
             get_today: lambda: TODAY,
         }
@@ -191,7 +194,7 @@ def test_the_saved_recipe_belongs_to_the_user_and_can_be_found(world: World) -> 
 
     [stored] = [r for r in world.repository.recipes if r.id == saved_id]
     assert stored.uid == ME and ME not in str(writer.call("get_recipe", recipe_id=saved_id))
-    found = writer.call("search_recipes", query="chana", scope="mine")["structuredContent"]
+    found = writer.call("search_recipes", query="chana", scope="mine", limit=1)["structuredContent"]
     assert [r["id"] for r in found["recipes"]] == [saved_id]
 
 
