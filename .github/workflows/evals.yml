@@ -1,0 +1,62 @@
+# Tool evaluations against the real Claude API: they cost money, so they only run for
+# changes that can affect how the model uses the tools, or when started by hand.
+name: Evals
+
+on:
+  pull_request:
+    paths:
+      - "src/chef_backend/mcp_server/**"
+      - "src/chef_backend/recipes/**"
+      - "tests/*eval*"
+      - "tests/mcp_support.py"
+      - "tests/similarity_support.py"
+      - "uv.lock"
+      - ".github/workflows/evals.yml"
+  workflow_dispatch:
+
+# A new push replaces the run for the previous one.
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tool-evals:
+    # Pull requests from forks get no identity token, so they could only fail here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # The federation rule at Anthropic only accepts jobs in this environment.
+    environment: evals
+    # Shorter than the access token's 10 minutes: the identity token cannot be exchanged twice.
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Pinned to commits, because every step in this job can request an identity token.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      # No API key anywhere: GitHub's short-lived identity token is exchanged for an
+      # Anthropic access token by the SDK (Workload Identity Federation).
+      - name: Fetch identity token
+        run: |
+          curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+            | jq -er .value > "$RUNNER_TEMP/identity-token"
+      - name: Tool evaluations
+        env:
+          RUN_TOOL_EVALS: "1"
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/identity-token
+          # Identifiers rather than credentials, kept as secrets to stay out of public logs.
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: uv run pytest tests/test_tool_evals.py -v

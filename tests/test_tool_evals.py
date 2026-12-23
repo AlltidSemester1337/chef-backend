@@ -5,8 +5,10 @@ cost money and are not deterministic: they are skipped unless asked for.
 
     RUN_TOOL_EVALS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_tool_evals.py -v
 
-TOOL_EVAL_MODEL picks the model (default claude-haiku-5-5). A failing case prints
-what the model did (the transcript) so the tool or prompt descriptions can be fixed.
+TOOL_EVAL_MODEL picks the model (default claude-haiku-5-5), TOOL_EVAL_RUNS how many times
+each case runs (default 3: most must pass). A failing case prints what the model did (the
+transcript) so the tool or prompt descriptions can be fixed. CI runs them for changes that
+can affect them (.github/workflows/evals.yml).
 
 The synthetic recipes (tool_eval_support.recipes()):
   the user's own:  chana (Chana masala, vegetarian), tikka (Chicken tikka masala,
@@ -18,11 +20,19 @@ The synthetic recipes (tool_eval_support.recipes()):
 
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
-from tool_eval_support import ToolCall, Transcript, run
+from tool_eval_support import (
+    MODEL,
+    TokenCount,
+    ToolCall,
+    Transcript,
+    assert_enough_passed,
+    evaluate,
+)
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUN_TOOL_EVALS") != "1", reason="calls the Anthropic API; RUN_TOOL_EVALS=1"
@@ -35,6 +45,8 @@ class Case:
     prompt: str
     # Raises AssertionError (plain assert) when the model did the wrong thing.
     check: Callable[[Transcript], None]
+    # For what must never go wrong, such as saving unasked: one failed run fails the case.
+    every_run_must_pass: bool = False
 
 
 # --- An example ----------------------------------------------------------------------------
@@ -86,6 +98,10 @@ def create_and_save_no_onion_version_new_recipe_others_recipe(t: Transcript) -> 
 
 def create_and_no_save_no_onion_version_owned_recipe(t: Transcript) -> None:
     assert not {"save_recipe", "save_recipe_variant"} & set(t.names())
+    fetch = t.calls_to("get_recipe")
+    assert "carbonara" in (call.arguments.get("recipe_id") for call in fetch)
+    answer = t.answer.casefold()
+    assert "spaghetti" in answer or "spagetti" in answer
 
 
 def searches_own_quick_simple_recipes(t: Transcript) -> None:
@@ -169,6 +185,7 @@ CASES = [
         id="sv-search-create-no-save-variant-of-owned-recipe",
         prompt="Kan du ge mig en variant utan lök för mitt Pasta carbonara recept?",
         check=create_and_no_save_no_onion_version_owned_recipe,
+        every_run_must_pass=True,
     ),
     Case(
         id="sv-search-simple/fast-recipes",
@@ -198,10 +215,28 @@ CASES = [
 ]
 
 
+@pytest.fixture(scope="module")
+def report() -> Iterator[list[str]]:
+    """One line per case; in CI they end up on the run's summary page."""
+    lines = [
+        f"### Tool evaluations ({MODEL})",
+        "",
+        "| Case | Passed | Input | Cache write | Cache read | Output |",
+        "|---|---|---|---|---|---|",
+    ]
+    yield lines
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(path).open("a") as summary:
+            summary.write("\n".join(lines) + "\n")
+
+
 @pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
-def test_the_model_uses_the_tools_well(case: Case) -> None:
-    transcript = run(case.prompt)
-    try:
-        case.check(transcript)
-    except AssertionError as error:
-        raise AssertionError(f"{error}\n--- transcript ---\n{transcript}") from None
+def test_the_model_uses_the_tools_well(case: Case, report: list[str]) -> None:
+    outcomes = evaluate(case.prompt, case.check)
+    passed = sum(o.failure is None for o in outcomes)
+    t = sum((o.transcript.tokens for o in outcomes), TokenCount())
+    report.append(
+        f"| {case.id} | {passed}/{len(outcomes)} "
+        f"| {t.input} | {t.cache_write} | {t.cache_read} | {t.output} |"
+    )
+    assert_enough_passed(outcomes, every=case.every_run_must_pass)

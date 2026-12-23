@@ -14,8 +14,11 @@ test_tool_evals.py.
 
 import json
 import os
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from functools import cache
 from typing import Any, cast
 
 from anthropic import Anthropic
@@ -24,6 +27,7 @@ from anthropic.types import (
     ThinkingConfigParam,
     ToolParam,
     ToolResultBlockParam,
+    Usage,
 )
 from fastapi.testclient import TestClient
 from mcp_support import (
@@ -53,6 +57,8 @@ from chef_backend.recipes.service import RecipeService
 from chef_backend.recipes.similarity import RecipeFinder, get_recipe_finder
 
 MODEL = os.environ.get("TOOL_EVAL_MODEL", "claude-haiku-5-5")
+# The model is not deterministic: each case runs this many times, and most must pass.
+RUNS = int(os.environ.get("TOOL_EVAL_RUNS", "3"))
 MAX_TURNS = 8
 # Room for the model's thinking as well as its answer.
 MAX_TOKENS = 16_000
@@ -126,6 +132,30 @@ class ToolCall:
 
 
 @dataclass
+class TokenCount:
+    """Tokens as the API reported them, summed over calls."""
+
+    input: int = 0
+    cache_write: int = 0
+    cache_read: int = 0
+    output: int = 0
+
+    def add(self, usage: Usage) -> None:
+        self.input += usage.input_tokens
+        self.cache_write += usage.cache_creation_input_tokens or 0
+        self.cache_read += usage.cache_read_input_tokens or 0
+        self.output += usage.output_tokens
+
+    def __add__(self, other: "TokenCount") -> "TokenCount":
+        return TokenCount(
+            self.input + other.input,
+            self.cache_write + other.cache_write,
+            self.cache_read + other.cache_read,
+            self.output + other.output,
+        )
+
+
+@dataclass
 class Transcript:
     calls: list[ToolCall] = field(default_factory=list[ToolCall])
     # The model's last text: its answer to the user (or its question back).
@@ -133,6 +163,7 @@ class Transcript:
     # The summary of its thinking before that answer.
     thought: str = ""
     repository: FakeRecipeRepository = field(default_factory=FakeRecipeRepository)
+    tokens: TokenCount = field(default_factory=TokenCount)
 
     def calls_to(self, name: str) -> list[ToolCall]:
         return [call for call in self.calls if call.name == name]
@@ -229,12 +260,26 @@ def _result_text(result: dict[str, Any]) -> str:
     return " ".join(block.get("text", "") for block in result["content"])
 
 
+class IncompleteResponseError(Exception):
+    """The API cut the response short: says nothing about how well the model chose."""
+
+
+@cache
+def shared_client() -> Anthropic:
+    """One client for every conversation, with credentials from the environment.
+
+    Locally that is ANTHROPIC_API_KEY; in CI a GitHub identity token, which can be
+    exchanged only once, so a client per conversation would be refused.
+    """
+    return Anthropic()
+
+
 def run(prompt: str, client: Anthropic | None = None) -> Transcript:
     """One conversation: the user's `prompt`, then the model and the tools until it answers."""
     repository = FakeRecipeRepository(recipes=recipes())
     transcript = Transcript(repository=repository)
     http, mcp = _server(repository)
-    client = client or Anthropic()  # ANTHROPIC_API_KEY from the environment
+    client = client or shared_client()
     with http:
         tools = _tools(mcp)
         # Like a Claude client: the server's instructions go into the system prompt.
@@ -249,6 +294,9 @@ def run(prompt: str, client: Anthropic | None = None) -> Transcript:
                 tools=tools,
                 messages=messages,
             )
+            transcript.tokens.add(response.usage)
+            if response.stop_reason == "max_tokens":
+                raise IncompleteResponseError(f"cut off at {MAX_TOKENS} tokens")
             # The whole content goes back, thinking blocks included, as the API expects.
             messages.append({"role": "assistant", "content": response.content})
             thought = " ".join(b.thinking for b in response.content if b.type == "thinking")
@@ -279,3 +327,49 @@ def run(prompt: str, client: Anthropic | None = None) -> Transcript:
                 )
             messages.append({"role": "user", "content": results})
     return transcript
+
+
+# --- Running a case several times ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Outcome:
+    transcript: Transcript
+    # Why the check failed; None when it passed.
+    failure: str | None
+
+
+def evaluate(
+    prompt: str,
+    check: Callable[[Transcript], None],
+    runs: int = RUNS,
+    client: Anthropic | None = None,
+) -> list[Outcome]:
+    """Run the same case `runs` times in parallel, each against its own server.
+
+    Only a failed check counts against the model. API errors and cut-off responses are
+    raised, so a broken run is never mistaken for a wrong answer.
+    """
+    # Created before the threads start, so that they cannot create one each.
+    client = client or shared_client()
+
+    def one(_: int) -> Outcome:
+        transcript = run(prompt, client)
+        try:
+            check(transcript)
+        except AssertionError as error:
+            return Outcome(transcript, str(error) or "assertion failed")
+        return Outcome(transcript, None)
+
+    with ThreadPoolExecutor(max_workers=runs) as pool:
+        return list(pool.map(one, range(runs)))
+
+
+def assert_enough_passed(outcomes: list[Outcome], *, every: bool = False) -> None:
+    """Fail, with the transcripts, unless most of the runs passed (or every one of them)."""
+    failed = [o for o in outcomes if o.failure is not None]
+    passed = len(outcomes) - len(failed)
+    needed = len(outcomes) if every else len(outcomes) // 2 + 1
+    if passed < needed:
+        details = "\n\n".join(f"{o.failure}\n--- transcript ---\n{o.transcript}" for o in failed)
+        raise AssertionError(f"{passed} of {len(outcomes)} runs passed, {needed} needed\n{details}")
