@@ -15,6 +15,9 @@ A variant (recipes/{id}/variants/{variantId}) is an adapted version of one of th
 user's own recipes, e.g. "Vegetarian" or "For two". As in the rules, only the
 recipe's owner may add one. Variants have no image and count towards the same
 daily save budget as recipes.
+
+Everything saved here comes from an AI model through the MCP server, so it is marked as
+AI-generated (EU AI Act, article 50(2)). Which model is unknown: the MCP client runs it.
 """
 
 import logging
@@ -164,6 +167,7 @@ def recipe_document(recipe_id: str, uid: str, draft: RecipeDraft, now: datetime)
         # As in the app: saved means favourite, which also shares it with the community.
         "isFavourite": True,
         "updatedAt": now,
+        "aiGenerated": True,
     }
 
 
@@ -185,6 +189,7 @@ def variant_document(variant_id: str, draft: VariantDraft, now: datetime) -> dic
         "instructions": draft.instructions,
         "tipsAndTricks": draft.tips_and_tricks,
         "nutrientsPerServing": _items(draft.nutrients_per_serving),
+        "aiGenerated": True,
     }
 
 

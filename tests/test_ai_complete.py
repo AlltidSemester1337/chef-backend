@@ -113,11 +113,12 @@ def body(purpose: str = "chat", **overrides: Any) -> dict[str, Any]:
 # --- Happy path ---------------------------------------------------------------
 
 
-def test_returns_the_model_reply(client: TestClient) -> None:
+def test_returns_the_reply_and_the_model_that_wrote_it(client: TestClient, world: World) -> None:
     response = client.post(URL, json=body())
 
     assert response.status_code == 200
-    assert response.json() == {"content": "Gör en carbonara."}
+    [call] = world.chat.calls
+    assert response.json() == {"content": "Gör en carbonara.", "model": call.config.model}
 
 
 @pytest.mark.parametrize("purpose", sorted(set(Purpose) - INTERNAL_PURPOSES))

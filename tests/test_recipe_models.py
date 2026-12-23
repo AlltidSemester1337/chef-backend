@@ -6,12 +6,13 @@ it. Lenient where the apps are (missing or null optional fields), strict about
 types (the security rules cannot check list elements, so anything can be in there).
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
-from chef_backend.recipes.models import parse_recipe, parse_variant
+from chef_backend.recipes.models import Recipe, RecipeVariant, parse_recipe, parse_variant
 
 UPDATED = datetime(2026, 10, 20, 18, 30, tzinfo=UTC)
 
@@ -247,3 +248,28 @@ MALFORMED_VARIANTS: dict[str, dict[str, Any]] = {
 @pytest.mark.parametrize("doc", MALFORMED_VARIANTS.values(), ids=MALFORMED_VARIANTS.keys())
 def test_malformed_variants_return_none(doc: dict[str, Any]) -> None:
     assert parse_variant("v1", doc) is None
+
+
+# --- AI origin -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("parse", [parse_recipe, parse_variant])
+def test_a_missing_or_null_origin_is_unknown_and_not_false(
+    parse: Callable[[str, dict[str, Any]], Recipe | RecipeVariant | None],
+) -> None:
+    for origin in ({}, {"aiGenerated": None, "aiModel": None}):
+        document = parse("x1", {"title": "Soup", "label": "Mild", **origin})
+
+        assert document is not None
+        assert (document.ai_generated, document.ai_model) == (None, None)
+
+
+@pytest.mark.parametrize("parse", [parse_recipe, parse_variant])
+def test_the_origin_is_read(
+    parse: Callable[[str, dict[str, Any]], Recipe | RecipeVariant | None],
+) -> None:
+    origin = {"aiGenerated": True, "aiModel": "vendor/some-model"}
+    document = parse("x1", {"title": "Soup", "label": "Mild", **origin})
+
+    assert document is not None
+    assert (document.ai_generated, document.ai_model) == (True, "vendor/some-model")

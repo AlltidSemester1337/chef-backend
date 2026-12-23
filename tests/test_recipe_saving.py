@@ -187,6 +187,7 @@ def test_the_document_has_the_apps_shape_and_is_a_shared_favourite(world: World)
         "nutrientsPerServing": [],
         "isFavourite": True,
         "updatedAt": NOW,
+        "aiGenerated": True,  # and no aiModel: the server does not know the client's model
     }
 
 
@@ -293,6 +294,7 @@ def test_a_variant_is_added_to_the_users_own_recipe(world: World) -> None:
         "instructions": ["Fry the onion.", "Simmer."],
         "tipsAndTricks": "",
         "nutrientsPerServing": [],
+        "aiGenerated": True,
     }
     assert (saved.label, saved.is_pinned) == ("For two", False)
 

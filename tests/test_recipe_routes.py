@@ -113,6 +113,8 @@ def test_search_hits_are_summaries_in_camel_case(client: TestClient) -> None:
         "isMine": True,
         "isFavourite": False,
         "updatedAt": "2026-10-02T00:00:00Z",
+        "aiGenerated": None,
+        "aiModel": None,
     }
 
 
