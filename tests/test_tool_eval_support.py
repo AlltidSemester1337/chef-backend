@@ -3,9 +3,18 @@
 from dataclasses import dataclass, field
 from typing import Any, cast
 
+import pytest
 from anthropic import Anthropic
 from anthropic.types import Message
-from tool_eval_support import run
+from test_tool_evals import CASES, Case
+from tool_eval_support import (
+    IncompleteResponseError,
+    Outcome,
+    Transcript,
+    assert_enough_passed,
+    evaluate,
+    run,
+)
 
 
 def message(*content: dict[str, Any]) -> Message:
@@ -127,3 +136,68 @@ def test_the_model_thinking_is_asked_for_and_shown_with_each_turn() -> None:
         "  thought: Found it.",
         "answer: Chana masala.",
     ]
+
+
+# --- Several runs of one case -------------------------------------------------------------
+
+
+class SearchingMessages:
+    """Safe to share between threads: replies from the request alone."""
+
+    def create(self, **request: Any) -> Message:
+        if len(request["messages"]) == 1:
+            return message(tool_use("u1", "search_recipes", query="vegetarian", scope="mine"))
+        return message({"type": "text", "text": "You have Chana masala."})
+
+
+@dataclass
+class SearchingClient:
+    messages: SearchingMessages = field(default_factory=SearchingMessages)
+
+
+def test_the_runs_of_a_case_are_separate_conversations() -> None:
+    def check(t: Transcript) -> None:
+        assert t.names() == ["search_recipes"]
+        assert t.answer == "You have Chana masala."
+
+    outcomes = evaluate("Vegetarian?", check, runs=5, client=cast(Anthropic, SearchingClient()))
+
+    assert [o.failure for o in outcomes] == [None] * 5
+    assert len({id(o.transcript.repository) for o in outcomes}) == 5
+    # Two calls of one token each way.
+    assert [(o.transcript.tokens.input, o.transcript.tokens.output) for o in outcomes] == [
+        (2, 2)
+    ] * 5
+
+
+def test_a_cut_off_response_is_an_error_and_not_a_wrong_answer() -> None:
+    cut_off = message({"type": "text", "text": "You ha"}).model_copy(
+        update={"stop_reason": "max_tokens"}
+    )
+    scripted = ScriptedClient(ScriptedMessages([cut_off]))
+
+    with pytest.raises(IncompleteResponseError):
+        evaluate("Hi", lambda _: None, runs=1, client=cast(Anthropic, scripted))
+
+
+def outcomes(*failures: str | None) -> list[Outcome]:
+    return [Outcome(Transcript(answer="An answer."), failure) for failure in failures]
+
+
+def test_most_runs_must_pass() -> None:
+    assert_enough_passed(outcomes(None, "it should search", None))
+    with pytest.raises(AssertionError, match="1 of 3 runs passed, 2 needed") as error:
+        assert_enough_passed(outcomes(None, "it should search", "it should search"))
+    assert "answer: An answer." in str(error.value)
+
+
+def test_a_strict_case_needs_every_run() -> None:
+    with pytest.raises(AssertionError, match="2 of 3 runs passed, 3 needed"):
+        assert_enough_passed(outcomes(None, "it saved", None), every=True)
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
+def test_every_case_fails_a_model_that_does_nothing(case: Case) -> None:
+    """A check that only says what must not happen would pass for an empty answer."""
+    with pytest.raises(AssertionError):
+        case.check(Transcript())
