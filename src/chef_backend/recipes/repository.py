@@ -19,6 +19,9 @@ from chef_backend.recipes.models import Recipe, RecipeVariant, parse_recipe, par
 RECIPES_COLLECTION = "recipes"
 VARIANTS_COLLECTION = "variants"
 
+# The most shared recipes one search reads. Each is a billed read and takes memory.
+MAX_COMMUNITY_RECIPES = 500
+
 
 class RecipeRepository(Protocol):
     def list_by_owner(self, uid: str) -> list[Recipe]:
@@ -26,7 +29,10 @@ class RecipeRepository(Protocol):
         ...
 
     def list_community(self) -> list[Recipe]:
-        """Recipes shared with the community (`isFavourite == true`), newest first."""
+        """The newest recipes shared with the community (`isFavourite == true`), newest first.
+
+        Limited to MAX_COMMUNITY_RECIPES; older ones are left out.
+        """
         ...
 
     def get(self, recipe_id: str) -> Recipe | None:
@@ -41,8 +47,11 @@ class RecipeRepository(Protocol):
 class FirestoreRecipeRepository:
     OLDEST = datetime.min.replace(tzinfo=UTC)
 
-    def __init__(self, client: firestore.Client) -> None:
+    def __init__(
+        self, client: firestore.Client, max_community_recipes: int = MAX_COMMUNITY_RECIPES
+    ) -> None:
         self._client = client
+        self._max_community_recipes = max_community_recipes
 
     def _filter_and_sort_recipes(self, snapshots: Iterable[DocumentSnapshot]) -> list[Recipe]:
         recipes: list[Recipe] = []
@@ -67,8 +76,13 @@ class FirestoreRecipeRepository:
         return self._filter_and_sort_recipes(snapshots)
 
     def list_community(self) -> list[Recipe]:
-        query = self._client.collection(RECIPES_COLLECTION).where(
-            filter=firestore.FieldFilter("isFavourite", "==", True)
+        # Needs the composite index on (isFavourite, updatedAt desc), kept with the rules in
+        # the Android repository (firestore.indexes.json). The emulator does not check that.
+        query = (
+            self._client.collection(RECIPES_COLLECTION)
+            .where(filter=firestore.FieldFilter("isFavourite", "==", True))
+            .order_by("updatedAt", direction=firestore.Query.DESCENDING)
+            .limit(self._max_community_recipes)
         )
         snapshots: Iterable[DocumentSnapshot] = query.stream()
         return self._filter_and_sort_recipes(snapshots)

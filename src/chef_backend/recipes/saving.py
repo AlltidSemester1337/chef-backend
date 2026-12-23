@@ -26,11 +26,11 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated, Any, Protocol, cast
+from typing import Annotated, Any, Protocol, Self, cast
 
 from google.api_core.exceptions import GoogleAPIError
 from google.cloud import firestore
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from chef_backend.ai.client import UpstreamError
 from chef_backend.ai.dependencies import get_budget_store, get_firestore_client
@@ -59,6 +59,15 @@ logger = logging.getLogger(__name__)
 ShortText = Annotated[str, Field(max_length=100)]
 ItemText = Annotated[str, Field(max_length=200)]
 
+# Total sizes, as in the Firestore rules (firestore.rules in the Android repository). The
+# Admin SDK bypasses the rules, so a larger recipe could be saved here, but then its
+# owner could not change it in the app.
+MAX_ITEMS = 50  # ingredients and nutrients together
+ITEMS_PER_GROUP = 10
+MAX_GROUP_CHARS = 3_000
+MAX_INSTRUCTIONS_CHARS = 10_000
+MAX_TAGS_CHARS = 1_000
+
 
 class IngredientDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -79,13 +88,27 @@ class _DishDraft(BaseModel):
     prep_time: ShortText = ""
     cooking_time: ShortText = ""
     difficulty: Difficulty | None = None
-    ingredients: Annotated[list[IngredientDraft], Field(min_length=1, max_length=100)]
+    ingredients: Annotated[list[IngredientDraft], Field(min_length=1, max_length=MAX_ITEMS)]
     instructions: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=2000)]],
-        Field(min_length=1, max_length=100),
+        Field(min_length=1, max_length=50),
     ]
     tips_and_tricks: Annotated[str, Field(max_length=5000)] = ""
-    nutrients_per_serving: Annotated[list[IngredientDraft], Field(max_length=50)] = []
+    nutrients_per_serving: Annotated[list[IngredientDraft], Field(max_length=MAX_ITEMS)] = []
+
+    @model_validator(mode="after")
+    def fits_the_rules(self) -> Self:
+        # The rules check the two lists as one, ten items at a time.
+        items = self.ingredients + self.nutrients_per_serving
+        if len(items) > MAX_ITEMS:
+            raise ValueError(f"at most {MAX_ITEMS} ingredients and nutrients together")
+        for start in range(0, len(items), ITEMS_PER_GROUP):
+            group = items[start : start + ITEMS_PER_GROUP]
+            if sum(len(i.name) + len(i.quantity) + len(i.unit) for i in group) > MAX_GROUP_CHARS:
+                raise ValueError("the ingredients and nutrients have too much text; shorten them")
+        if sum(map(len, self.instructions)) > MAX_INSTRUCTIONS_CHARS:
+            raise ValueError(f"at most {MAX_INSTRUCTIONS_CHARS} characters of instructions in all")
+        return self
 
 
 class RecipeDraft(_DishDraft):
@@ -99,7 +122,10 @@ class RecipeDraft(_DishDraft):
     @classmethod
     def lowercase_unique_tags(cls, tags: list[str]) -> list[str]:
         # The apps store tags in lowercase (firestore-schema.md).
-        return list(dict.fromkeys(tag.strip().lower() for tag in tags if tag.strip()))
+        unique = list(dict.fromkeys(tag.strip().lower() for tag in tags if tag.strip()))
+        if sum(map(len, unique)) > MAX_TAGS_CHARS:
+            raise ValueError(f"at most {MAX_TAGS_CHARS} characters of tags in all")
+        return unique
 
 
 class VariantDraft(_DishDraft):

@@ -54,7 +54,10 @@ class RecipeService:
         return self._repository.list_variants(recipe_id)
 
     def candidates(self, uid: str, scope: Scope) -> list[Recipe]:
-        """Every recipe in `scope` that the user may see, newest first."""
+        """The recipes in `scope` that the user may see, newest first.
+
+        Of the community's recipes only the newest are read (see list_community).
+        """
         match scope:
             case Scope.MINE:
                 return self._repository.list_by_owner(uid)

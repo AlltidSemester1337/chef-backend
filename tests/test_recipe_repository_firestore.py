@@ -136,6 +136,19 @@ def test_list_community_is_newest_first(
     assert ids.index(first) < ids.index(second)
 
 
+def test_list_community_reads_only_the_newest(client: firestore.Client) -> None:
+    # Later than every other test's recipes: the emulator is shared.
+    later = T0 + timedelta(days=60)
+    ids = [
+        add_recipe(client, new_id("r"), isFavourite=True, updatedAt=later + timedelta(days=n))
+        for n in range(3)
+    ]
+
+    recipes = FirestoreRecipeRepository(client, max_community_recipes=2).list_community()
+
+    assert [r.id for r in recipes] == [ids[2], ids[1]]
+
+
 # --- get -----------------------------------------------------------------------
 
 
