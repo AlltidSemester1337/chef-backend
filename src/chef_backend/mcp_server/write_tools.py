@@ -85,8 +85,9 @@ def register_write_tools(
         description=(
             "Save a new recipe to the user's Chef collection, for example one you created "
             "or adapted together in this conversation. Like saving in the Chef app, a saved "
-            "recipe is also shared with the Chef community, so confirm with the user before "
-            "calling this, unless they have already asked you to save it. "
+            "recipe is also shared with the Chef community, so always confirm with the user before "
+            "calling this, unless they have explicitly instructed you to save it. "
+            "A request to create a new recipe is not an explicit instruction to save the recipe. "
             "Write the recipe in English (Chef stores recipes in English) and "
             "give every ingredient its quantity and unit. Each call saves a new recipe, so "
             "call it once per recipe. Returns the saved recipe and whether an image was "
@@ -148,9 +149,10 @@ def register_write_tools(
             "recipe as the user's own with save_recipe instead. Give the whole adapted "
             "recipe, not only what changed, in English and with a quantity and unit for "
             "every ingredient. Variants of a recipe shared with the community are visible "
-            "to other Chef users too, so confirm with the user before calling this, "
-            "unless they have already asked you to save it. Each "
-            "call adds a new variant. Returns the saved variant."
+            "to other Chef users too. Always confirm with the user before calling this "
+            "unless explicitly instructed to save a new variant. Each "
+            "call adds a new variant. Returns the saved variant. "
+            "To only request a variant does not count as an explicit request to save a new variant."
         ),
         annotations=SHARED_WRITE,
     )
