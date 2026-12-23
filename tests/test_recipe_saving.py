@@ -152,6 +152,21 @@ INVALID: dict[str, dict[str, Any]] = {
     "ingredient without name": {"ingredients": [{"quantity": "1"}]},
     "unknown field": {"uid": "someone-else"},
     "summary too long": {"summary": "x" * 2001},
+    "too many ingredients": {"ingredients": [{"name": "x"}] * 51},
+    "too many ingredients and nutrients": {
+        "ingredients": [{"name": "x"}] * 41,
+        "nutrients_per_serving": [{"name": "x"}] * 10,
+    },
+    "too much text in ten ingredients": {
+        "ingredients": [{"name": "x"}] * 10 + [{"name": "x" * 200, "unit": "x" * 101}] * 10
+    },
+    "too much text across both lists": {
+        "ingredients": [{"name": "x" * 200, "unit": "x" * 101}] * 5,
+        "nutrients_per_serving": [{"name": "x" * 200, "unit": "x" * 101}] * 5,
+    },
+    "too many instructions": {"instructions": ["x"] * 51},
+    "too much text in the instructions": {"instructions": ["x" * 2000] * 5 + ["x"]},
+    "too much text in the tags": {"tags": [f"{n:02}" + "x" * 48 for n in range(21)]},
 }
 
 
@@ -159,6 +174,17 @@ INVALID: dict[str, dict[str, Any]] = {
 def test_invalid_drafts_are_rejected(overrides: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         draft(**overrides)
+
+
+def test_a_draft_at_every_size_limit_is_accepted() -> None:
+    full = draft(
+        ingredients=[{"name": "x" * 200, "quantity": "x" * 50, "unit": "x" * 50}] * 40,
+        nutrients_per_serving=[{"name": "x" * 200, "quantity": "x" * 100}] * 10,
+        instructions=["x" * 200] * 50,
+        tags=[f"{n:02}" + "x" * 48 for n in range(20)],
+    )
+
+    assert len(full.ingredients) == 40
 
 
 # --- The saved document -------------------------------------------------------------
@@ -331,8 +357,15 @@ def test_variants_and_recipes_share_the_daily_save_budget(world: World) -> None:
 
 @pytest.mark.parametrize(
     "overrides",
-    [{"label": ""}, {"label": "x" * 101}, {"title": ""}, {"ingredients": []}, {"tags": ["x"]}],
-    ids=["empty label", "long label", "empty title", "no ingredients", "tags"],
+    [
+        {"label": ""},
+        {"label": "x" * 101},
+        {"title": ""},
+        {"ingredients": []},
+        {"tags": ["x"]},
+        {"instructions": ["x" * 2000] * 5 + ["x"]},
+    ],
+    ids=["empty label", "long label", "empty title", "no ingredients", "tags", "too much text"],
 )
 def test_invalid_variant_drafts_are_rejected(overrides: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
