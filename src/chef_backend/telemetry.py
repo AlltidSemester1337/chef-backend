@@ -48,7 +48,15 @@ def build_tracer_provider(settings: Settings) -> TracerProvider | None:
         return None
 
     exporter = OTLPSpanExporter(endpoint=settings.traces_endpoint, headers=headers)
-    provider = TracerProvider(resource=Resource.create({"service.name": "chef-backend"}))
+    provider = TracerProvider(
+        resource=Resource.create(
+            {
+                "service.name": "chef-backend",
+                # Keeps local and test traces apart from production in the receiver.
+                "deployment.environment.name": settings.environment,
+            }
+        )
+    )
     provider.add_span_processor(BatchSpanProcessor(exporter))
     return provider
 
