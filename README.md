@@ -31,6 +31,29 @@ uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
 
+### Tool evaluations
+
+Unit tests show that the MCP tools work. The evaluations show that a model *uses* them
+correctly: a real Claude model gets a request in Swedish, such as "Create and save a variant
+of my carbonara without onion", and the test checks which tools it called, with which
+arguments, and what it answered.
+
+- **Safe to run:** the MCP server runs inside the test with synthetic recipes, so no user
+  data is involved and nothing is saved for real.
+- **Models vary**, so every case runs three times and most runs must pass. Where one mistake
+  is too many, such as saving a recipe nobody asked to save, every run must pass.
+- **In CI** they run for pull requests that touch the MCP server, the recipe code or the
+  evaluations. The job stores no API key: it exchanges GitHub's short-lived identity token
+  for an Anthropic access token (Workload Identity Federation).
+- **Cost:** about USD 0.03 per full run with the default model, Claude Haiku 5.5.
+
+The first runs in CI found that the model sometimes saved a recipe variant when the user had
+only asked to see one. Clearer tool descriptions fixed it.
+
+```bash
+RUN_TOOL_EVALS=1 uv run pytest tests/test_tool_evals.py -v   # needs ANTHROPIC_API_KEY
+```
+
 ## Connecting to the MCP server
 
 The MCP server lives at `/mcp` on the deployed service, e.g.

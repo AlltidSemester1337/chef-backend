@@ -116,8 +116,10 @@ Answer in the language I write to you in; if you cannot tell, use English."""
 
 
 WEEK_PLAN_STEPS = """
-1. Find candidates with search_recipes using 1 to 3 English keywords per search
-   (e.g. "vegetarian", "lentil", "halloumi"). Use scope "mine" for my own recipes and
+1. Find candidates with search_recipes. Describe in English what you are looking for,
+   as a phrase or a keyword (e.g. "quick vegetarian weeknight dinner", "lentil soup",
+   "halloumi"), and vary the searches to get different kinds of dinners. Judge time
+   limits by the times in the results. Use scope "mine" for my own recipes and
    scope "others" for community inspiration. Aim for a mix of both, mostly mine.
 2. Pick candidates from title and summary, then call get_recipe only for those.
    Check the ingredients against any dietary wishes: tags can be missing or wrong.
