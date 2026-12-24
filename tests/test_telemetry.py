@@ -39,12 +39,13 @@ def test_missing_tracing_config_is_a_warning_in_production(
     assert "not configured" in caplog.text
 
 
-def test_provider_names_the_service() -> None:
-    provider = build_tracer_provider(TRACED)
+def test_provider_names_the_service_and_environment() -> None:
+    provider = build_tracer_provider(TRACED.model_copy(update={"environment": "staging"}))
 
     assert provider is not None
     try:
         assert provider.resource.attributes["service.name"] == "chef-backend"
+        assert provider.resource.attributes["deployment.environment.name"] == "staging"
     finally:
         provider.shutdown()
 
