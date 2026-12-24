@@ -11,7 +11,7 @@ Claude and other MCP clients are running.
 - Python 3.13, FastAPI, uv
 - Cloud Run (scale to zero), Cloud Firestore, Secret Manager
 - MCP server (Streamable HTTP, stateless) via the official MCP Python SDK, with OAuth sign-in
-- Tracing with OpenTelemetry/OpenInference to Arize Phoenix (optional)
+- Tracing with OpenTelemetry/OpenInference to Langfuse (optional): metrics for every AI call, prompts and replies only for listed test accounts
 
 ## Getting started
 

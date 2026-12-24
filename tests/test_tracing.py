@@ -5,7 +5,7 @@ synchronously when a span ends), so the test can inspect them right away.
 """
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
@@ -18,7 +18,7 @@ from chef_backend.ai.models import ChatMessage
 from chef_backend.ai.purposes import Purpose, PurposeConfig
 from chef_backend.ai.tracing import TracingChatClient
 
-PRIVATE_SYSTEM_PROMPT = "PRIVATE SYSTEM PROMPT, must not reach Phoenix"
+PRIVATE_SYSTEM_PROMPT = "PRIVATE SYSTEM PROMPT, must not reach the traces"
 CONFIG = PurposeConfig(
     system_prompt=PRIVATE_SYSTEM_PROMPT,
     temperature=0.7,
@@ -66,7 +66,9 @@ def inner() -> FakeInner:
 def client(inner: FakeInner, exporter: InMemorySpanExporter) -> TracingChatClient:
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    return TracingChatClient(inner, provider.get_tracer("test"))
+    return TracingChatClient(
+        inner, provider.get_tracer("test"), content_user_ids=frozenset({CALL.user_id})
+    )
 
 
 def only_span(exporter: InMemorySpanExporter) -> ReadableSpan:
@@ -243,3 +245,74 @@ def test_span_records_the_request_size(
     a = attrs(only_span(exporter))
     assert a["chef.request.message_count"] == 3
     assert a["chef.request.total_chars"] == sum(len(m.content) for m in CALL.messages)
+
+
+# --- Other users: metrics only -------------------------------------------------
+
+OTHER_USERS_CALL = replace(CALL, user_id="someone-else")
+
+
+def everything_exported(span: ReadableSpan) -> str:
+    """All of the span as text: attributes, events, status and resource."""
+    return json.dumps(json.loads(span.to_json()), ensure_ascii=False)
+
+
+def test_other_users_calls_are_traced_as_metrics(
+    client: TracingChatClient, exporter: InMemorySpanExporter
+) -> None:
+    client.complete(OTHER_USERS_CALL)
+
+    span = only_span(exporter)
+    # The exact set: a new attribute must be judged before it is sent for every user.
+    assert set(attrs(span)) == {
+        "openinference.span.kind",
+        "llm.provider",
+        "llm.system",
+        "llm.model_name",
+        "llm.invocation_parameters",
+        "llm.token_count.prompt",
+        "llm.token_count.completion",
+        "llm.token_count.total",
+        "chef.purpose",
+        "chef.request.message_count",
+        "chef.request.total_chars",
+        "chef.content_recorded",
+    }
+    assert attrs(span)["chef.content_recorded"] is False
+    assert span.status.status_code == StatusCode.OK
+
+
+def test_other_users_text_and_id_are_not_exported(
+    client: TracingChatClient, exporter: InMemorySpanExporter
+) -> None:
+    client.complete(OTHER_USERS_CALL)
+
+    exported = everything_exported(only_span(exporter))
+    for private in [OTHER_USERS_CALL.user_id, REPLY.content, *(m.content for m in CALL.messages)]:
+        assert private not in exported
+
+
+def test_other_users_errors_keep_only_the_type(
+    client: TracingChatClient, inner: FakeInner, exporter: InMemorySpanExporter
+) -> None:
+    inner.error = UpstreamError("could not parse: Något med kikärtor")
+
+    with pytest.raises(UpstreamError):
+        client.complete(OTHER_USERS_CALL)
+
+    span = only_span(exporter)
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == "UpstreamError"
+    assert attrs(span)["error.type"] == "UpstreamError"
+    assert "kikärtor" not in everything_exported(span)
+
+
+def test_no_content_is_recorded_by_default(
+    inner: FakeInner, exporter: InMemorySpanExporter
+) -> None:
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+
+    TracingChatClient(inner, provider.get_tracer("test")).complete(CALL)
+
+    assert attrs(only_span(exporter))["chef.content_recorded"] is False

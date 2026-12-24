@@ -44,7 +44,11 @@ def get_chat_client() -> ChatCompletionClient:
     tracer_provider = get_tracer_provider()
     if tracer_provider is None:
         return client
-    return TracingChatClient(client, tracer_provider.get_tracer("chef_backend.ai"))
+    return TracingChatClient(
+        client,
+        tracer_provider.get_tracer("chef_backend.ai"),
+        content_user_ids=frozenset(settings.traces_content_user_ids),
+    )
 
 
 @lru_cache

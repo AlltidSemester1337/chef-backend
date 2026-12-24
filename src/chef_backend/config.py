@@ -67,11 +67,14 @@ class Settings(BaseSettings):
     firebase_web_api_key: str | None = None
     firebase_web_app_id: str | None = None
 
-    # Tracing to Arize Phoenix (OTLP over HTTP). Optional: without endpoint and key
-    # the backend runs untraced. The endpoint is project-specific config, not a secret.
-    phoenix_endpoint: str | None = None
-    phoenix_api_key: SecretStr | None = None
-    phoenix_project_name: str = "chef-backend"
+    # Tracing over OTLP/HTTP, to Langfuse or any other receiver. Optional: without
+    # endpoint and headers the backend runs untraced. The headers carry the API key and
+    # use the format of OTEL_EXPORTER_OTLP_HEADERS: "Name=value,Other-Name=value".
+    traces_endpoint: str | None = None
+    traces_headers: SecretStr | None = None
+    # Firebase user IDs whose prompts, replies and user ID may be stored in traces, e.g.
+    # the developer's own account. Everyone else's calls are traced as metrics only.
+    traces_content_user_ids: list[str] = []
 
 
 @lru_cache

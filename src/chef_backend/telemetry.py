@@ -1,4 +1,4 @@
-"""OpenTelemetry tracer provider exporting to Arize Phoenix.
+"""OpenTelemetry tracer provider exporting over OTLP/HTTP (in production to Langfuse).
 
 Spans are batched and exported in the background. On Cloud Run with request-based
 billing the CPU is throttled between requests, so the batch only drains while
@@ -19,27 +19,36 @@ from chef_backend.config import Settings, get_settings
 logger = logging.getLogger(__name__)
 
 
+def parse_headers(value: str) -> dict[str, str] | None:
+    """Parse "Name=value,Other-Name=value", or None if any part is malformed.
+
+    The OpenTelemetry SDK has a parser for this format, but it logs malformed parts, and
+    these hold the API key.
+    """
+    headers: dict[str, str] = {}
+    for part in value.split(","):
+        name, _, content = part.partition("=")
+        if not name.strip() or not content.strip():
+            return None
+        headers[name.strip()] = content.strip()
+    return headers
+
+
 def build_tracer_provider(settings: Settings) -> TracerProvider | None:
-    """A provider exporting to Phoenix, or None when tracing is not configured."""
-    if not settings.phoenix_endpoint or settings.phoenix_api_key is None:
+    """A provider exporting traces, or None when tracing is not configured."""
+    if not settings.traces_endpoint or settings.traces_headers is None:
         if settings.environment == "prod":
-            logger.warning("Phoenix tracing is not configured; AI calls are not traced")
+            logger.warning("Tracing is not configured; AI calls are not traced")
         return None
 
-    api_key = settings.phoenix_api_key.get_secret_value()
-    exporter = OTLPSpanExporter(
-        endpoint=settings.phoenix_endpoint,
-        # Phoenix Cloud accepts either header; send both, as the Android app does.
-        headers={"Authorization": f"Bearer {api_key}", "api_key": api_key},
-    )
-    provider = TracerProvider(
-        resource=Resource.create(
-            {
-                "service.name": "chef-backend",
-                "openinference.project.name": settings.phoenix_project_name,
-            }
-        )
-    )
+    headers = parse_headers(settings.traces_headers.get_secret_value())
+    if headers is None:
+        # Tracing is optional, so a bad value must not stop the AI calls.
+        logger.error("CHEF_TRACES_HEADERS is malformed; AI calls are not traced")
+        return None
+
+    exporter = OTLPSpanExporter(endpoint=settings.traces_endpoint, headers=headers)
+    provider = TracerProvider(resource=Resource.create({"service.name": "chef-backend"}))
     provider.add_span_processor(BatchSpanProcessor(exporter))
     return provider
 
