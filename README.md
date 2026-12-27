@@ -54,6 +54,26 @@ only asked to see one. Clearer tool descriptions fixed it.
 RUN_TOOL_EVALS=1 uv run pytest tests/test_tool_evals.py -v   # needs ANTHROPIC_API_KEY
 ```
 
+## Account deletion
+
+`DELETE /v1/account` deletes the caller's account and data. It needs a Firebase ID token
+from a sign-in within the last five minutes (otherwise `403 recent_sign_in_required`) and an
+App Check token, takes no parameters and answers `204`. In order: the `users/{uid}` document
+with its subcollections, MCP codes and tokens, daily usage counts, the owner of the user's
+recipes (the recipes themselves stay), and last the sign-in account. If a step fails it
+answers `503 deletion_incomplete`, the account still exists and the call can be repeated.
+
+Deleting the sign-in account needs the permission `firebaseauth.users.delete`, which a custom
+role can grant on its own (`roles/datastore.user` covers the data):
+
+```bash
+gcloud iam roles create chefAccountDeleter --project=YOUR_PROJECT_ID \
+  --title="Chef account deleter" --permissions=firebaseauth.users.delete --stage=GA
+gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
+  --member="serviceAccount:YOUR_SERVICE_ACCOUNT@YOUR_PROJECT_ID.iam.gserviceaccount.com" \
+  --role="projects/YOUR_PROJECT_ID/roles/chefAccountDeleter"
+```
+
 ## Connecting to the MCP server
 
 The MCP server lives at `/mcp` on the deployed service, e.g.
