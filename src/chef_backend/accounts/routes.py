@@ -9,9 +9,14 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from google.cloud import storage  # pyright: ignore[reportMissingTypeStubs]
 
 from chef_backend.accounts.service import AccountDeletion, DeletionIncompleteError
-from chef_backend.accounts.store import FirebaseSignInAccounts, FirestoreAccountDataStore
+from chef_backend.accounts.store import (
+    FirebaseRecipeImages,
+    FirebaseSignInAccounts,
+    FirestoreAccountDataStore,
+)
 from chef_backend.ai.dependencies import get_firestore_client
 from chef_backend.auth import Claims, get_verified_claims
 from chef_backend.config import get_settings
@@ -25,11 +30,14 @@ MAX_SIGN_IN_AGE_SECONDS = 5 * 60
 @lru_cache
 def get_account_deletion() -> AccountDeletion:
     """Tests replace this through app.dependency_overrides."""
-    project_id = get_settings().gcp_project_id
-    if not project_id:
-        raise RuntimeError("CHEF_GCP_PROJECT_ID must be set")
+    settings = get_settings()
+    project_id = settings.gcp_project_id
+    if not project_id or not settings.storage_bucket:
+        raise RuntimeError("CHEF_GCP_PROJECT_ID and CHEF_STORAGE_BUCKET must be set")
+    images = FirebaseRecipeImages(storage.Client(project=project_id), settings.storage_bucket)
     return AccountDeletion(
-        FirestoreAccountDataStore(get_firestore_client()), FirebaseSignInAccounts(project_id)
+        FirestoreAccountDataStore(get_firestore_client(), images),
+        FirebaseSignInAccounts(project_id),
     )
 
 

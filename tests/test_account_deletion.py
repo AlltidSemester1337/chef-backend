@@ -10,7 +10,7 @@ from chef_backend.auth import Claims, get_token_verifier
 from chef_backend.main import create_app
 
 AUTH_HEADERS = {"Authorization": "Bearer eyJ-id-token", "X-Firebase-AppCheck": "app-check"}
-STEPS = ["user_document", "mcp_grants", "usage", "recipes", "sign_in_account"]
+STEPS = ["user_document", "mcp_grants", "usage", "recipes", "recipe_images", "sign_in_account"]
 
 
 class RecordingAccount:
@@ -34,8 +34,11 @@ class RecordingAccount:
     def delete_usage(self, uid: str) -> None:
         self._run("usage", uid)
 
-    def unlink_recipes(self, uid: str) -> None:
+    def remove_recipes(self, uid: str) -> None:
         self._run("recipes", uid)
+
+    def delete_queued_images(self, uid: str) -> None:
+        self._run("recipe_images", uid)
 
     def delete(self, uid: str) -> None:
         self._run("sign_in_account", uid)

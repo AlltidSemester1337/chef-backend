@@ -59,12 +59,15 @@ RUN_TOOL_EVALS=1 uv run pytest tests/test_tool_evals.py -v   # needs ANTHROPIC_A
 `DELETE /v1/account` deletes the caller's account and data. It needs a Firebase ID token
 from a sign-in within the last five minutes (otherwise `403 recent_sign_in_required`) and an
 App Check token, takes no parameters and answers `204`. In order: the `users/{uid}` document
-with its subcollections, MCP codes and tokens, daily usage counts, the owner of the user's
-recipes (the recipes themselves stay), and last the sign-in account. If a step fails it
+with its subcollections, MCP codes and tokens, daily usage counts, the user's recipes,
+and last the sign-in account. Shared recipes (`isFavourite`) stay without an owner; all
+others are deleted with their variants, embedding and image (unless another recipe uses
+the image). If a step fails it
 answers `503 deletion_incomplete`, the account still exists and the call can be repeated.
 
-Deleting the sign-in account needs the permission `firebaseauth.users.delete`, which a custom
-role can grant on its own (`roles/datastore.user` covers the data):
+Two permissions are needed on top of `roles/datastore.user`: `firebaseauth.users.delete` for
+the sign-in account, and `storage.objects.delete` on the image bucket only. Custom roles
+grant each on its own:
 
 ```bash
 gcloud iam roles create chefAccountDeleter --project=YOUR_PROJECT_ID \
@@ -72,6 +75,11 @@ gcloud iam roles create chefAccountDeleter --project=YOUR_PROJECT_ID \
 gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
   --member="serviceAccount:YOUR_SERVICE_ACCOUNT@YOUR_PROJECT_ID.iam.gserviceaccount.com" \
   --role="projects/YOUR_PROJECT_ID/roles/chefAccountDeleter"
+gcloud iam roles create chefImageDeleter --project=YOUR_PROJECT_ID \
+  --title="Chef image deleter" --permissions=storage.objects.delete --stage=GA
+gcloud storage buckets add-iam-policy-binding gs://YOUR_BUCKET \
+  --member="serviceAccount:YOUR_SERVICE_ACCOUNT@YOUR_PROJECT_ID.iam.gserviceaccount.com" \
+  --role="projects/YOUR_PROJECT_ID/roles/chefImageDeleter"
 ```
 
 ## Connecting to the MCP server

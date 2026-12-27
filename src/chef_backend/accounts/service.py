@@ -1,8 +1,8 @@
 """Delete a user's data and then their sign-in account.
 
 The sign-in account goes last: until then the user can sign in and repeat the call,
-and every step is safe to repeat. Recipes are kept (other users may have saved them
-to lists) but lose their owner.
+and every step is safe to repeat. Shared recipes (isFavourite) are kept without an
+owner; all other recipes are deleted.
 """
 
 from collections.abc import Callable
@@ -22,8 +22,13 @@ class AccountDataStore(Protocol):
         """Delete the user's daily usage counts."""
         ...
 
-    def unlink_recipes(self, uid: str) -> None:
-        """Remove the uid field from every recipe the user owns."""
+    def remove_recipes(self, uid: str) -> None:
+        """Remove the uid field from shared recipes; delete the others with their
+        variants and embedding, and queue their images for deletion."""
+        ...
+
+    def delete_queued_images(self, uid: str) -> None:
+        """Delete the queued images that no remaining recipe uses."""
         ...
 
 
@@ -52,7 +57,8 @@ class AccountDeletion:
             ("user_document", self._data.delete_user_document),
             ("mcp_grants", self._data.delete_mcp_grants),
             ("usage", self._data.delete_usage),
-            ("recipes", self._data.unlink_recipes),
+            ("recipes", self._data.remove_recipes),
+            ("recipe_images", self._data.delete_queued_images),
             ("sign_in_account", self._accounts.delete),
         )
         for name, step in steps:

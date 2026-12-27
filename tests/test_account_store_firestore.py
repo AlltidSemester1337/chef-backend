@@ -2,12 +2,14 @@
 
 import os
 import uuid
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from google.cloud import firestore
 
 from chef_backend.accounts import store as account_store
-from chef_backend.accounts.store import FirestoreAccountDataStore
+from chef_backend.accounts.store import FirebaseRecipeImages, FirestoreAccountDataStore
 
 pytestmark = pytest.mark.skipif(
     "FIRESTORE_EMULATOR_HOST" not in os.environ, reason="needs the Firestore emulator"
@@ -17,6 +19,48 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture
 def client() -> firestore.Client:
     return firestore.Client(project="demo-chef-backend")
+
+
+GCS = "https://storage.googleapis.com/demo-bucket/"
+
+
+class FakeImages:
+    """Real URL parsing, recorded deletes, optionally refusing them."""
+
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+        self.failing = False
+        self._parser = FirebaseRecipeImages(MagicMock(), "demo-bucket")
+
+    def object_name(self, url: str) -> str | None:
+        return self._parser.object_name(url)
+
+    def delete(self, name: str) -> None:
+        if self.failing:
+            raise RuntimeError("refused")
+        self.deleted.append(name)
+
+
+def new_store(client: firestore.Client, images: FakeImages | None = None) -> Any:
+    return FirestoreAccountDataStore(client, images or FakeImages())
+
+
+def new_recipe(client: firestore.Client, uid: str, **fields: Any) -> Any:
+    """A recipe with one variant and an embedding."""
+    ref = client.collection("recipes").document(new_uid())
+    ref.set({"uid": uid, "title": "Soup", **fields})
+    ref.collection("variants").document("v1").set({"label": "Vegan"})
+    client.collection("recipe_embeddings").document(ref.id).set({"contentHash": "h"})
+    return ref
+
+
+def parts(client: firestore.Client, ref: Any) -> tuple[bool, bool, bool]:
+    """Whether the recipe, its variant and its embedding exist."""
+    return (
+        ref.get().exists,
+        ref.collection("variants").document("v1").get().exists,
+        client.collection("recipe_embeddings").document(ref.id).get().exists,
+    )
 
 
 def new_uid() -> str:
@@ -40,21 +84,22 @@ def test_deletes_the_user_document_and_everything_below_it(
         for path in paths:
             client.document(f"users/{owner}{path}").set({"x": 1})
 
-    FirestoreAccountDataStore(client).delete_user_document(uid)
+    new_store(client).delete_user_document(uid)
 
     assert [p for p in paths if client.document(f"users/{uid}{p}").get().exists] == []
     assert all(client.document(f"users/{other}{p}").get().exists for p in paths)
 
 
 def test_deleting_twice_or_without_data_is_fine(client: firestore.Client) -> None:
-    store = FirestoreAccountDataStore(client)
+    store = new_store(client)
     uid = new_uid()
 
     for _ in range(2):
         store.delete_user_document(uid)
         store.delete_mcp_grants(uid)
         store.delete_usage(uid)
-        store.unlink_recipes(uid)
+        store.remove_recipes(uid)
+        store.delete_queued_images(uid)
 
 
 @pytest.mark.parametrize(
@@ -74,23 +119,135 @@ def test_deletes_only_the_users_documents(
     mine.set({"uid": uid})
     theirs.set({"uid": new_uid()})
 
-    getattr(FirestoreAccountDataStore(client), method)(uid)
+    getattr(new_store(client), method)(uid)
 
     assert not mine.get().exists
     assert theirs.get().exists
 
 
-def test_recipes_stay_but_lose_their_owner(client: firestore.Client) -> None:
-    uid, other = new_uid(), new_uid()
-    mine = client.collection("recipes").document(new_uid())
-    theirs = client.collection("recipes").document(new_uid())
-    variant = mine.collection("variants").document("v1")
-    mine.set({"uid": uid, "title": "Soup", "isFavourite": False})
-    theirs.set({"uid": other, "title": "Stew"})
-    variant.set({"label": "Vegan"})
+def test_shared_recipes_stay_with_variants_and_embedding_but_without_owner(
+    client: firestore.Client,
+) -> None:
+    uid = new_uid()
+    shared = new_recipe(client, uid, isFavourite=True, imageUrl=f"{GCS}recipes/s.jpg")
+    images = FakeImages()
+    store = new_store(client, images)
 
-    FirestoreAccountDataStore(client).unlink_recipes(uid)
+    store.remove_recipes(uid)
+    store.delete_queued_images(uid)
 
-    assert mine.get().to_dict() == {"title": "Soup", "isFavourite": False}
-    assert (theirs.get().to_dict() or {})["uid"] == other
-    assert variant.get().exists
+    assert shared.get().to_dict() == {
+        "title": "Soup",
+        "isFavourite": True,
+        "imageUrl": f"{GCS}recipes/s.jpg",
+    }
+    assert parts(client, shared) == (True, True, True)
+    assert images.deleted == []
+
+
+@pytest.mark.parametrize("fields", [{"isFavourite": False}, {}])
+def test_private_recipes_are_deleted_with_everything_they_own(
+    client: firestore.Client, fields: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(account_store, "VARIANTS_PER_TRANSACTION", 2)  # several rounds
+    uid, image = new_uid(), f"recipes/{new_uid()}.jpg"
+    private = new_recipe(client, uid, imageUrl=f"{GCS}{image}", **fields)
+    for variant in ("v2", "v3", "v4"):
+        private.collection("variants").document(variant).set({"label": variant})
+    images = FakeImages()
+    store = new_store(client, images)
+
+    store.remove_recipes(uid)
+    store.delete_queued_images(uid)
+
+    assert parts(client, private) == (False, False, False)
+    assert list(private.collection("variants").stream()) == []
+    assert images.deleted == [image]
+
+
+def test_another_users_recipes_are_untouched(client: firestore.Client) -> None:
+    other = new_recipe(client, new_uid(), isFavourite=False)
+
+    new_store(client).remove_recipes(new_uid())
+
+    assert parts(client, other) == (True, True, True)
+
+
+def test_an_image_another_recipe_uses_is_kept(client: firestore.Client) -> None:
+    uid, name = new_uid(), f"{new_uid()}.jpg"
+    new_recipe(client, uid, imageUrl=f"{GCS}recipes/{name}")
+    # A copy by someone else, pointing at the same object with the other URL form.
+    url = f"https://firebasestorage.googleapis.com/v0/b/demo-bucket/o/recipes%2F{name}?alt=media"
+    new_recipe(client, new_uid(), imageUrl=url)
+    images = FakeImages()
+    store = new_store(client, images)
+
+    store.remove_recipes(uid)
+    store.delete_queued_images(uid)
+
+    assert images.deleted == []
+
+
+def test_a_recipe_shared_during_the_deletion_is_not_deleted(
+    client: firestore.Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uid = new_uid()
+    recipe = new_recipe(client, uid, isFavourite=False)
+    store = new_store(client)
+    list_owned = store._owned
+
+    def share_after_listing(collection: str, owner: str) -> list[Any]:
+        owned = list_owned(collection, owner)
+        recipe.update({"isFavourite": True})
+        return owned
+
+    monkeypatch.setattr(store, "_owned", share_after_listing)
+
+    store.remove_recipes(uid)
+
+    assert parts(client, recipe) == (True, True, True)
+    assert "uid" not in (recipe.get().to_dict() or {})
+
+
+def test_a_rerun_deletes_the_images_a_failed_run_left(client: firestore.Client) -> None:
+    uid, image = new_uid(), f"recipes/{new_uid()}.jpg"
+    private = new_recipe(client, uid, imageUrl=f"{GCS}{image}")
+    images = FakeImages()
+    images.failing = True
+    store = new_store(client, images)
+    store.remove_recipes(uid)
+    with pytest.raises(RuntimeError):
+        store.delete_queued_images(uid)
+    assert parts(client, private) == (False, False, False)
+    images.failing = False
+
+    store.remove_recipes(uid)
+    store.delete_queued_images(uid)
+
+    assert images.deleted == [image]
+    assert not client.collection("account_image_deletions").document(private.id).get().exists
+
+
+def test_a_rerun_finishes_recipes_a_failed_run_did_not_reach(
+    client: firestore.Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uid = new_uid()
+    recipes = [new_recipe(client, uid) for _ in range(2)]
+    store = new_store(client)
+    remove = account_store._remove_recipe
+    calls: list[int] = []
+
+    def fail_second(*args: Any) -> bool:
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("halfway")
+        return remove(*args)
+
+    monkeypatch.setattr(account_store, "_remove_recipe", fail_second)
+    with pytest.raises(RuntimeError):
+        store.remove_recipes(uid)
+    assert sorted(ref.get().exists for ref in recipes) == [False, True]
+
+    store.remove_recipes(uid)
+
+    assert [parts(client, ref) for ref in recipes] == [(False, False, False)] * 2
