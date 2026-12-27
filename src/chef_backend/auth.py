@@ -101,12 +101,12 @@ def get_token_verifier() -> TokenVerifier:
     return FirebaseTokenVerifier(project_id)
 
 
-def get_current_user(
+def get_verified_claims(
     verifier: Annotated[TokenVerifier, Depends(get_token_verifier)],
     authorization: Annotated[str | None, Header()] = None,
     app_check_token: Annotated[str | None, Header(alias="X-Firebase-AppCheck")] = None,
-) -> AuthenticatedUser:
-    """FastAPI dependency: return the caller, or raise HTTPException(401).
+) -> Claims:
+    """FastAPI dependency: the caller's verified ID token claims, or HTTPException(401).
 
     Every rejection gets the same response, so callers cannot probe which check
     failed. Keep this a plain ``def`` (not ``async def``): verification can block
@@ -124,9 +124,15 @@ def get_current_user(
         # App Check first: it rejects traffic that does not come from our apps
         # before we spend anything on the user's token.
         verifier.verify_app_check_token(app_check_token)
-        claims = verifier.verify_id_token(id_token)
+        return verifier.verify_id_token(id_token)
     except InvalidTokenError:
         raise unauthorized from None
+
+
+def get_current_user(
+    claims: Annotated[Claims, Depends(get_verified_claims)],
+) -> AuthenticatedUser:
+    """FastAPI dependency: return the caller, or raise HTTPException(401)."""
 
     # A verified ID token always has "uid"; email claims are absent for e.g. anonymous users.
     firebase_claims: Claims = claims.get("firebase") or {}

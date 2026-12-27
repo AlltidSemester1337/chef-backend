@@ -7,6 +7,8 @@ from fastapi import Depends, FastAPI
 from mcp.server.auth.provider import TokenVerifier as McpTokenVerifier
 
 from chef_backend import __doc__ as description
+from chef_backend.accounts.routes import get_account_deletion
+from chef_backend.accounts.routes import router as accounts_router
 from chef_backend.ai.dependencies import (
     get_budget_store,
     get_chat_client,
@@ -59,6 +61,7 @@ def check_production_config() -> None:
     get_recipe_finder()
     get_oauth_provider()
     get_token_verifier()
+    get_account_deletion()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -93,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(images_router)
     app.include_router(cooking_resources_router)
     app.include_router(recipes_router)
+    app.include_router(accounts_router)
 
     def resolve_token_verifier() -> McpTokenVerifier:
         return app.dependency_overrides.get(get_mcp_token_verifier, get_mcp_token_verifier)()
