@@ -84,6 +84,11 @@ gcloud storage buckets add-iam-policy-binding gs://YOUR_BUCKET \
   --role="projects/YOUR_PROJECT_ID/roles/chefImageDeleter"
 ```
 
+While images move from one bucket to another, set `CHEF_STORAGE_LEGACY_BUCKET` to the other
+bucket. Image URLs in both then count as ours, and deleting an account removes its images from
+both. The service account needs the second role on both buckets first; without it, deleting an
+account that has images fails with the `503` above. Remove the setting when the move is done.
+
 ## Connecting to the MCP server
 
 The MCP server lives at `/mcp` on the deployed service, e.g.
