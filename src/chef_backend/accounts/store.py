@@ -140,15 +140,22 @@ def _remove_recipe(
 
 
 class FirebaseRecipeImages:
-    """Needs the IAM permission storage.objects.delete on the image bucket."""
+    """Needs the IAM permission storage.objects.delete on every bucket.
 
-    def __init__(self, client: storage.Client, bucket_name: str) -> None:
-        self._bucket = client.bucket(bucket_name)  # pyright: ignore[reportUnknownMemberType]
+    With several buckets, an object name means the same image in each of them.
+    """
+
+    def __init__(self, client: storage.Client, *bucket_names: str) -> None:
+        self._buckets: list[Any] = [client.bucket(name) for name in bucket_names]  # pyright: ignore[reportUnknownMemberType]
         # The two URL forms recipes use (see firestore.rules in the app repository).
-        self._prefixes = (
-            ("firebasestorage.googleapis.com", f"/v0/b/{bucket_name}/o/"),
-            ("storage.googleapis.com", f"/{bucket_name}/"),
-        )
+        self._prefixes = [
+            prefix
+            for name in bucket_names
+            for prefix in (
+                ("firebasestorage.googleapis.com", f"/v0/b/{name}/o/"),
+                ("storage.googleapis.com", f"/{name}/"),
+            )
+        ]
 
     def object_name(self, url: str) -> str | None:
         parts = urlsplit(url)
@@ -159,10 +166,11 @@ class FirebaseRecipeImages:
         return None
 
     def delete(self, name: str) -> None:
-        try:
-            self._bucket.blob(name).delete()  # pyright: ignore[reportUnknownMemberType]
-        except NotFound:
-            return  # deleted by an earlier attempt
+        for bucket in self._buckets:
+            try:
+                bucket.blob(name).delete()
+            except NotFound:
+                continue  # never in this bucket, or deleted by an earlier attempt
 
 
 def _tree(ref: Any) -> Iterator[Any]:

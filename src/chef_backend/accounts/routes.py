@@ -34,7 +34,10 @@ def get_account_deletion() -> AccountDeletion:
     project_id = settings.gcp_project_id
     if not project_id or not settings.storage_bucket:
         raise RuntimeError("CHEF_GCP_PROJECT_ID and CHEF_STORAGE_BUCKET must be set")
-    images = FirebaseRecipeImages(storage.Client(project=project_id), settings.storage_bucket)
+    buckets = [settings.storage_bucket]
+    if settings.storage_legacy_bucket:
+        buckets.append(settings.storage_legacy_bucket)
+    images = FirebaseRecipeImages(storage.Client(project=project_id), *buckets)
     return AccountDeletion(
         FirestoreAccountDataStore(get_firestore_client(), images),
         FirebaseSignInAccounts(project_id),

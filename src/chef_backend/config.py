@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # Recipe images: generated with Vertex AI (ADC) and stored in Cloud Storage for
     # Firebase. The bucket name is project-specific config, so it has no default.
     storage_bucket: str | None = None
+    # A second bucket that may hold the same images while they move between buckets.
+    # Nothing is uploaded to it, but deleting an image removes it from both.
+    storage_legacy_bucket: str | None = None
     vertex_location: str = "global"
     image_model: str = "gemini-3.1-flash-image"
 
