@@ -187,3 +187,12 @@ def test_list_variants_of_a_recipe_without_variants_is_empty(
     client: firestore.Client, repo: FirestoreRecipeRepository
 ) -> None:
     assert repo.list_variants(add_recipe(client, new_id("r"))) == []
+
+
+def test_get_with_a_timeout(client: firestore.Client) -> None:
+    recipe_id = add_recipe(client, new_id("timed"))
+
+    found = FirestoreRecipeRepository(client, get_timeout_seconds=5).get(recipe_id)
+
+    assert found is not None
+    assert found.id == recipe_id
