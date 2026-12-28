@@ -19,12 +19,13 @@ from chef_backend.web.catalog import (
     parse_recipe_ids,
 )
 from chef_backend.web.config import WebSettings
-from chef_backend.web.main import create_app
+from chef_backend.web.main import PRIVACY_URL, create_app
 from chef_backend.web.pages import safe_image_url
 
 BUCKET = "demo-chef.firebasestorage.app"
 IMAGE_URL = f"https://firebasestorage.googleapis.com/v0/b/{BUCKET}/o/recipes%2Fabc.jpg?alt=media"
 OWNER_UID = "synthetic-owner-uid"
+PRIVACY_LINK = f'<a href="{PRIVACY_URL}">Privacy policy</a>'
 
 
 def make_recipe(recipe_id: str = "soup", **fields: Any) -> Recipe:
@@ -314,6 +315,7 @@ def test_a_failed_read_is_not_cached() -> None:
 
     response = client.get("/r/soup")
     assert response.status_code == 503
+    assert PRIVACY_LINK in response.text
     assert response.headers["cache-control"] == "no-store"
     assert "slow" not in response.text
     start = client.get("/")
@@ -363,6 +365,11 @@ def test_only_get_and_head(method: str) -> None:
         response = client.request(method, path)
         assert response.status_code == 405
         assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("path", ["/", "/r/soup", "/r/unlisted"])
+def test_every_page_links_to_the_privacy_policy(path: str) -> None:
+    assert PRIVACY_LINK in client_for(FakeRepository()).get(path).text
 
 
 def test_robots_lets_preview_bots_read_the_pages() -> None:

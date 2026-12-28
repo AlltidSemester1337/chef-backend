@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 FIRESTORE_TIMEOUT_SECONDS = 3.0
 BETA_URL = "https://github.com/AlltidSemester1337/chef/blob/main/docs/beta.md"
+PRIVACY_URL = "https://github.com/AlltidSemester1337/chef/blob/main/docs/privacy-policy.md"
 PAGE_CACHE = f"public, max-age={int(CACHE_SECONDS)}"
 STATIC_CACHE = "public, max-age=3600"
 STYLESHEET = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
@@ -88,7 +89,9 @@ def create_app(
     def page(
         template: str, status_code: int = 200, cache: str = PAGE_CACHE, **context: object
     ) -> HTMLResponse:
-        html = templates.get_template(template).render(beta_url=BETA_URL, **context)
+        html = templates.get_template(template).render(
+            beta_url=BETA_URL, privacy_url=PRIVACY_URL, **context
+        )
         return HTMLResponse(html, status_code, headers={"Cache-Control": cache})
 
     def not_found() -> HTMLResponse:

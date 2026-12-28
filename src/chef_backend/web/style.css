@@ -21,14 +21,17 @@ body {
   overflow-wrap: break-word;
 }
 
-header, main {
+header, main, footer {
   max-width: 40rem;
   margin: 0 auto;
   padding: 0 1rem;
 }
 
 header { padding-top: 1rem; padding-bottom: 0.5rem; }
-main { padding-bottom: 3rem; }
+main { padding-bottom: 2rem; }
+footer { padding-bottom: 2rem; font-size: 0.875rem; }
+/* Tall enough to tap: at least 44 px. */
+footer a { display: inline-block; padding: 0.75rem 0; }
 
 a { color: var(--terracotta-700); }
 a:hover { color: var(--terracotta-800); }
