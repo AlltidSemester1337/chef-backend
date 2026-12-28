@@ -13,6 +13,8 @@ from chef_backend.recipes.views import short_summary
 
 _DIFFICULTY = {"EASY": "Easy", "MEDIUM": "Medium", "HARD": "Hard"}
 _STEP_NUMBER = re.compile(r"^\s*\d{1,2}[.)]\s+")
+# A dash or asterisk is a bullet only before a space, so "-5 °C" and "**bold**" survive.
+_BULLETS = re.compile(r"^(?:(?:[-*](?=\s|$)|•)\s*)+")
 _QUERY = r"(\?[A-Za-z0-9_.~=&%-]*)?"
 
 
@@ -26,7 +28,7 @@ class RecipePage:
     facts: list[tuple[str, str]]
     ingredients: list[str]
     steps: list[str]
-    tips: str
+    tips: list[str]
     ai_generated: bool
 
 
@@ -69,7 +71,7 @@ def recipe_page(recipe: Recipe, bucket: str | None) -> RecipePage:
         facts=[(label, value.strip()) for label, value in facts if value.strip()],
         ingredients=[_ingredient_line(i) for i in recipe.ingredients],
         steps=_steps(recipe.instructions),
-        tips=recipe.tips_and_tricks.strip(),
+        tips=_tips(recipe.tips_and_tricks),
         # None means unknown origin, which gets no label either way.
         ai_generated=recipe.ai_generated is True,
     )
@@ -78,6 +80,28 @@ def recipe_page(recipe: Recipe, bucket: str | None) -> RecipePage:
 def _ingredient_line(ingredient: Ingredient) -> str:
     parts = (ingredient.quantity, ingredient.unit, ingredient.name)
     return " ".join(part.strip() for part in parts if part.strip())
+
+
+def _tips(text: str) -> list[str]:
+    """One entry per tip, without bullet characters. Follows the app's parseTips.
+
+    A bullet starts a tip and a line without one continues it. Unlike the app, repeated
+    bullets ("- - ") are all removed, and text with no bullets at all has a tip per line.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    bulleted = any(_BULLETS.match(line) for line in lines)
+    tips: list[str] = []
+    continues = False
+    for line in lines:
+        content = _BULLETS.sub("", line)
+        if not content:
+            continues = False
+        elif continues and content == line:
+            tips[-1] += f" {content}"
+        else:
+            tips.append(content)
+            continues = bulleted
+    return tips
 
 
 def _steps(instructions: list[str]) -> list[str]:

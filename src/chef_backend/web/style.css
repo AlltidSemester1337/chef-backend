@@ -74,8 +74,8 @@ figcaption, .hint { font-size: 0.875rem; color: var(--text-supporting); }
 .facts dt { font-size: 0.875rem; color: var(--text-supporting); }
 .facts dd { margin: 0; font-weight: 600; }
 
-.ingredients, .steps { padding-left: 1.25rem; }
-.ingredients li, .steps li { margin-bottom: 0.5rem; }
+.ingredients, .steps, .tips { padding-left: 1.25rem; }
+.ingredients li, .steps li, .tips li { margin-bottom: 0.5rem; }
 li::marker { color: var(--terracotta-700); font-weight: 600; }
 
 .button {

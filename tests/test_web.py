@@ -20,7 +20,7 @@ from chef_backend.web.catalog import (
 )
 from chef_backend.web.config import WebSettings
 from chef_backend.web.main import PRIVACY_URL, create_app
-from chef_backend.web.pages import safe_image_url
+from chef_backend.web.pages import recipe_page, safe_image_url
 
 BUCKET = "demo-chef.firebasestorage.app"
 IMAGE_URL = f"https://firebasestorage.googleapis.com/v0/b/{BUCKET}/o/recipes%2Fabc.jpg?alt=media"
@@ -115,6 +115,52 @@ def test_recipe_page_shows_the_recipe() -> None:
         "AI-generated image",
     ):
         assert text in response.text
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [
+        (
+            "- - Storage: Keep it cold.\n- - Leftover ideas:\n- - Grain bowl: add rice.",
+            ["Storage: Keep it cold.", "Leftover ideas:", "Grain bowl: add rice."],
+        ),
+        (
+            "* Salt early.\n\n•Rest it.\n- • * Serve warm.",
+            ["Salt early.", "Rest it.", "Serve warm."],
+        ),
+        ("Salt early.\nRest it.\n\nServe warm.", ["Salt early.", "Rest it.", "Serve warm."]),
+        ("- Keep it cold\n  for two days.\n- Reheat.", ["Keep it cold for two days.", "Reheat."]),
+        ("Add basil.", ["Add basil."]),
+        ("- - Add basil.", ["Add basil."]),
+        ("", []),
+        (" \n- \n- - \n", []),
+        (
+            "- Bake 20-25 minutes in a sugar-free glaze.\n-5 °C is cold enough.",
+            ["Bake 20-25 minutes in a sugar-free glaze. -5 °C is cold enough."],
+        ),
+        (
+            "Bake 20-25 minutes.\n**Note:** semi-soft.",
+            ["Bake 20-25 minutes.", "**Note:** semi-soft."],
+        ),
+    ],
+)
+def test_tips_are_split_without_bullets(stored: str, shown: list[str]) -> None:
+    assert recipe_page(make_recipe(tipsAndTricks=stored), BUCKET).tips == shown
+
+
+def test_several_tips_are_a_list_and_one_is_a_paragraph() -> None:
+    several = make_recipe(tipsAndTricks="- - Salt early.\n- - Rest it.")
+
+    text = client_for(FakeRepository([several])).get("/r/soup").text
+
+    assert '<ul class="tips">' in text
+    assert "<li>Salt early.</li>" in text
+    assert "- -" not in text
+    single = client_for(FakeRepository()).get("/r/soup").text
+    assert "<p>Add basil.</p>" in single
+    assert 'class="tips"' not in single
+    empty = client_for(FakeRepository([make_recipe(tipsAndTricks="- ")])).get("/r/soup").text
+    assert "Tips and tricks" not in empty
 
 
 def test_link_preview_tags() -> None:

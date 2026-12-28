@@ -46,7 +46,15 @@
   {% endif %}
   {% if recipe.tips %}
   <h2>Tips and tricks</h2>
-  <p class="text">{{ recipe.tips }}</p>
+  {% if recipe.tips|length == 1 %}
+  <p>{{ recipe.tips[0] }}</p>
+  {% else %}
+  <ul class="tips">
+    {% for tip in recipe.tips %}
+    <li>{{ tip }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   {% endif %}
 </article>
 <p><a href="/">More about Chef</a></p>
