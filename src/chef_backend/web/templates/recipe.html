@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ recipe.title }} – Chef{% endblock %}
+{% block meta %}
+{% with og_type="article", title=recipe.title, image=recipe.image_url, description=recipe.description %}
+{% include "social.html" %}
+{% endwith %}
+{% endblock %}
+{% block content %}
+<article>
+  <h1>{{ recipe.title }}</h1>
+  {% if recipe.image_url %}
+  <figure>
+    <img src="{{ recipe.image_url }}" alt="{{ recipe.title }}" width="1024" height="1024">
+    <figcaption>AI-generated image</figcaption>
+  </figure>
+  {% endif %}
+  {% if recipe.ai_generated %}
+  <p class="notice">AI-generated recipe. It may contain mistakes – always use your own judgment
+    on cooking times, allergens and food safety.</p>
+  {% endif %}
+  {% if recipe.summary %}
+  <p class="text">{{ recipe.summary }}</p>
+  {% endif %}
+  {% if recipe.facts %}
+  <dl class="facts">
+    {% for label, value in recipe.facts %}
+    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% endif %}
+  {% if recipe.ingredients %}
+  <h2>Ingredients</h2>
+  <ul class="ingredients">
+    {% for ingredient in recipe.ingredients %}
+    <li>{{ ingredient }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if recipe.steps %}
+  <h2>Instructions</h2>
+  <ol class="steps">
+    {% for step in recipe.steps %}
+    <li class="text">{{ step }}</li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% if recipe.tips %}
+  <h2>Tips and tricks</h2>
+  <p class="text">{{ recipe.tips }}</p>
+  {% endif %}
+</article>
+<p><a href="/">More about Chef</a></p>
+{% endblock %}

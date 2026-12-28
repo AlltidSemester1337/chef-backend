@@ -48,10 +48,14 @@ class FirestoreRecipeRepository:
     OLDEST = datetime.min.replace(tzinfo=UTC)
 
     def __init__(
-        self, client: firestore.Client, max_community_recipes: int = MAX_COMMUNITY_RECIPES
+        self,
+        client: firestore.Client,
+        max_community_recipes: int = MAX_COMMUNITY_RECIPES,
+        get_timeout_seconds: float | None = None,
     ) -> None:
         self._client = client
         self._max_community_recipes = max_community_recipes
+        self._get_timeout_seconds = get_timeout_seconds
 
     def _filter_and_sort_recipes(self, snapshots: Iterable[DocumentSnapshot]) -> list[Recipe]:
         recipes: list[Recipe] = []
@@ -88,8 +92,12 @@ class FirestoreRecipeRepository:
         return self._filter_and_sort_recipes(snapshots)
 
     def get(self, recipe_id: str) -> Recipe | None:
+        document = self._client.collection(RECIPES_COLLECTION).document(recipe_id)
         recipe_id_match: DocumentSnapshot = (
-            self._client.collection(RECIPES_COLLECTION).document(recipe_id).get()
+            document.get()
+            if self._get_timeout_seconds is None
+            # No retries: the caller has a person waiting and a short request timeout.
+            else document.get(retry=None, timeout=self._get_timeout_seconds)
         )
         if not recipe_id_match.exists:
             logging.getLogger(__name__).warning("Recipe %s not found", recipe_id)

@@ -60,4 +60,5 @@ Docker is not installed locally; the image is built in CI (`docker-build` job) a
 
 - `src/chef_backend/main.py`: app factory (`create_app`) and routes
 - `src/chef_backend/config.py`: settings from env vars (prefix `CHEF_`)
+- `src/chef_backend/web/`: public recipe pages, a separate app and Cloud Run service (only allowlisted recipes, no secrets)
 - `tests/`: pytest tests, using FastAPI `TestClient` and fakes rather than real cloud services

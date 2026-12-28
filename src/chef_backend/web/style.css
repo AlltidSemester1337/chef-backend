@@ -1,0 +1,98 @@
+/* Colours from the Android app's theme (ui/theme/Color.kt). */
+:root {
+  --terracotta-50: #fff7f5;
+  --terracotta-100: #fff1ed;
+  --terracotta-200: #f9d8cf;
+  --terracotta-700: #a9462c;
+  --terracotta-800: #8d3c27;
+  --background: #fffdfc;
+  --white: #ffffff;
+  --text: #403633;
+  --text-supporting: #5f5451;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 1rem/1.6 Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-wrap: break-word;
+}
+
+header, main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+header { padding-top: 1rem; padding-bottom: 0.5rem; }
+main { padding-bottom: 3rem; }
+
+a { color: var(--terracotta-700); }
+a:hover { color: var(--terracotta-800); }
+a:focus-visible { outline: 3px solid var(--terracotta-700); outline-offset: 2px; }
+
+.brand {
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-style: italic;
+  text-decoration: none;
+}
+
+h1, h2, h3 { line-height: 1.25; }
+h1 { font-size: 1.75rem; font-weight: 800; font-style: italic; margin: 0.75rem 0 1rem; }
+h2 { font-size: 1.3rem; margin: 2rem 0 0.75rem; }
+h3 { font-size: 1.1rem; margin: 0 0 0.25rem; }
+
+img { display: block; width: 100%; height: auto; object-fit: cover; }
+figure { margin: 0 0 1rem; }
+figure img { aspect-ratio: 4 / 3; border-radius: 16px; }
+figcaption, .hint { font-size: 0.875rem; color: var(--text-supporting); }
+
+.text { white-space: pre-line; }
+
+.notice {
+  background: var(--terracotta-100);
+  color: var(--terracotta-800);
+  border: 1px solid var(--terracotta-200);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.5rem;
+  margin: 1.5rem 0;
+}
+.facts div { background: var(--terracotta-50); border-radius: 12px; padding: 0.5rem 0.75rem; }
+.facts dt { font-size: 0.875rem; color: var(--text-supporting); }
+.facts dd { margin: 0; font-weight: 600; }
+
+.ingredients, .steps { padding-left: 1.25rem; }
+.ingredients li, .steps li { margin-bottom: 0.5rem; }
+li::marker { color: var(--terracotta-700); font-weight: 600; }
+
+.button {
+  display: inline-block;
+  background: var(--terracotta-700);
+  color: var(--white);
+  border-radius: 12px;
+  padding: 0.65rem 1.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.button:hover { background: var(--terracotta-800); color: var(--white); }
+
+.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.card {
+  background: var(--white);
+  border: 1px solid var(--terracotta-200);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.card img { aspect-ratio: 16 / 9; }
+.card div { padding: 0.75rem 1rem; }
+.card p { margin: 0.25rem 0 0; }

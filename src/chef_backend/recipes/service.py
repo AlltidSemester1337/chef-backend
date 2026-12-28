@@ -25,6 +25,11 @@ _OLDEST = datetime.min.replace(tzinfo=UTC)
 _RECIPE_ID = re.compile(rf"[A-Za-z0-9_-]{{1,{MAX_RECIPE_ID_CHARS}}}")
 
 
+def is_recipe_id(value: str) -> bool:
+    """Whether the value can name a recipe document. Check before reading it."""
+    return _RECIPE_ID.fullmatch(value) is not None
+
+
 class Scope(StrEnum):
     MINE = "mine"
     # Everything shared with the community, the user's own shared recipes included.
@@ -42,7 +47,7 @@ class RecipeService:
         return search_recipes(self.candidates(uid, scope), query, limit)
 
     def get(self, uid: str, recipe_id: str) -> Recipe | None:
-        if not _RECIPE_ID.fullmatch(recipe_id):
+        if not is_recipe_id(recipe_id):
             return None
         recipe = self._repository.get(recipe_id)
         return recipe if recipe is not None and is_visible_to(recipe, uid) else None

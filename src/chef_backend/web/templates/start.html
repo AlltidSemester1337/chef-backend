@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Chef – a recipe book you build with an AI{% endblock %}
+{% block meta %}
+{% with og_type="website", title="Chef", image=image_url, description="A recipe book you build together with an AI. A few recipes to try." %}
+{% include "social.html" %}
+{% endwith %}
+{% endblock %}
+{% block content %}
+<h1>A recipe book you build together with an AI</h1>
+<p>Chat your way to recipes, save the ones you like and follow them step by step while you cook.
+  Chef is an Android app, made as a personal project.</p>
+<p><a class="button" href="{{ beta_url }}">Join the Android beta</a></p>
+<p class="hint">The sign-up page is in Swedish.</p>
+
+{% if recipes %}
+<h2>Recipes to try</h2>
+<ul class="cards">
+  {% for recipe in recipes %}
+  <li class="card">
+    {% if recipe.image_url %}
+    <img src="{{ recipe.image_url }}" alt="" width="1024" height="1024">
+    {% endif %}
+    <div>
+      <h3><a href="/r/{{ recipe.id }}">{{ recipe.title }}</a></h3>
+      {% if recipe.summary %}
+      <p>{{ recipe.description }}</p>
+      {% endif %}
+      {% if recipe.ai_generated or recipe.image_url %}
+      <p class="hint">{% if recipe.ai_generated and recipe.image_url %}AI-generated recipe and image{% elif recipe.ai_generated %}AI-generated recipe{% else %}AI-generated image{% endif %}</p>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

@@ -135,6 +135,67 @@ Signing in needs the Firebase web app settings (`CHEF_FIREBASE_WEB_*`) and Fires
 - "List the names of all my quick and easy recipes."
 - Run `plan_week` with "vegetarian, under 30 minutes, 2 people".
 
+## Public recipe pages
+
+A second, read-only web app (`chef_backend.web.main:app`) shows a few selected recipes to
+anyone with the link: a start page and `/r/{recipe_id}`. It runs from the same image as the
+API, as its own Cloud Run service, with no secrets, sign-in, cookies or JavaScript, and it
+is built to scale to zero.
+
+Only the ids in `CHEF_PUBLIC_RECIPE_IDS` (comma-separated, at most 12, empty by default) are
+ever read or shown. Sharing a recipe in the app does **not** make it public here, so list only
+recipes you have the right to publish. Pages are cached for 5 minutes in the service and 5 in
+the browser, so allow 10 minutes for an edited or deleted recipe to change.
+
+| Variable | Meaning |
+| --- | --- |
+| `CHEF_GCP_PROJECT_ID` | The project with Firestore |
+| `CHEF_STORAGE_BUCKET` | Only images in this bucket are shown; unset shows none |
+| `CHEF_PUBLIC_RECIPE_IDS` | The public recipes, in start page order |
+
+Locally: `uv run uvicorn chef_backend.web.main:app --port 8081` (same `.env` as the API).
+
+### Deploy
+
+Once: a service account that can only read Firestore. The role covers the whole database
+(IAM cannot limit it to some documents); the code reads only the listed recipes.
+
+```bash
+gcloud iam service-accounts create chef-web --project=YOUR_PROJECT_ID
+gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
+  --member="serviceAccount:chef-web@YOUR_PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/datastore.viewer" --condition=None
+```
+
+Build the image and deploy it. The first deploy sets everything; later ones only need
+`--image`, which keeps the settings.
+
+```bash
+IMAGE=europe-north2-docker.pkg.dev/YOUR_PROJECT_ID/YOUR_REPOSITORY/chef-web:$(git rev-parse --short HEAD)
+gcloud builds submit --project=YOUR_PROJECT_ID --tag="$IMAGE" .
+gcloud run deploy chef-web --project=YOUR_PROJECT_ID --region=europe-north1 \
+  --image="$IMAGE" \
+  --command=uvicorn --args=chef_backend.web.main:app,--host,0.0.0.0,--port,8080 \
+  --service-account=chef-web@YOUR_PROJECT_ID.iam.gserviceaccount.com \
+  --allow-unauthenticated \
+  --min=0 --max=1 --min-instances=0 --max-instances=1 \
+  --memory=512Mi --cpu=1 --cpu-throttling --timeout=30 --concurrency=40 \
+  --set-env-vars="^;^CHEF_ENVIRONMENT=prod;CHEF_GCP_PROJECT_ID=YOUR_PROJECT_ID;CHEF_STORAGE_BUCKET=YOUR_BUCKET;CHEF_PUBLIC_RECIPE_IDS=RECIPE_ID_1,RECIPE_ID_2"
+```
+
+`--cpu-throttling` is request-based billing: CPU is only billed while a request is handled.
+To change the list later:
+
+```bash
+gcloud run services update chef-web --project=YOUR_PROJECT_ID --region=europe-north1 \
+  --update-env-vars="^;^CHEF_PUBLIC_RECIPE_IDS=RECIPE_ID_1,RECIPE_ID_3"
+```
+
+**Check that it scales to zero:** open the service in the Cloud Run console, *Metrics* →
+*Container instance count*. After the last visit the instance turns idle (not billed) and
+normally disappears within about 15 minutes. If an instance stays *active* without visitors,
+something keeps sending requests: look in *Logs*.
+
 ## Security
 
 No secrets or private configuration are stored in this repository. Secrets are kept in
