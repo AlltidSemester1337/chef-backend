@@ -2,6 +2,8 @@
 
 Backend API and MCP server for **Chef**, an AI-first personal recipe assistant.
 The Android app lives in [AlltidSemester1337/chef](https://github.com/AlltidSemester1337/chef).
+The [case study](https://github.com/AlltidSemester1337/chef/blob/main/docs/case-study.md) explains the main
+engineering decisions, including why this backend exists and how the MCP server is tested.
 
 **Status:** early development. The API for the Chef clients and a remote MCP server for
 Claude and other MCP clients are running.
