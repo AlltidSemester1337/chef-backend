@@ -31,8 +31,8 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 1rem;
-  padding-bottom: 0.5rem;
+  padding-top: 0.65rem;
+  padding-bottom: 0.15rem;
 }
 header form { margin: 0; }
 main { padding-bottom: 2rem; }
@@ -42,9 +42,13 @@ footer a { display: inline-block; padding: 0.75rem 0; }
 
 a { color: var(--terracotta-700); }
 a:hover { color: var(--terracotta-800); }
-a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--terracotta-700); outline-offset: 2px; }
+a:focus-visible,
+button:focus-visible,
+input:focus-visible { outline: 3px solid var(--terracotta-700); outline-offset: 2px; }
 
 .brand {
+  display: inline-block;
+  padding: 0.35rem 0;
   font-size: 1.25rem;
   font-weight: 800;
   font-style: italic;
@@ -135,4 +139,5 @@ button.secondary {
   border-radius: 12px;
 }
 .sign-in button { margin-top: 0.5rem; }
+.action { display: inline-block; padding: 0.6rem 0; }
 .error { color: var(--terracotta-800); margin: 0; font-weight: 600; }

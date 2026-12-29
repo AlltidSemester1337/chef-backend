@@ -144,12 +144,13 @@ Signing in needs the Firebase web app settings (`CHEF_FIREBASE_WEB_*`) and Fires
 
 A second, read-only web app (`chef_backend.web.main:app`) shows a few selected recipes to
 anyone with the link: a start page and `/r/{recipe_id}`. It runs from the same image as the
-API, as its own Cloud Run service, with no secrets, sign-in, cookies or JavaScript, and it
-is built to scale to zero.
+API, as its own Cloud Run service, with no secrets, and it is built to scale to zero. The
+listed recipes need no sign-in, cookies or JavaScript.
 
 Only the ids in `CHEF_PUBLIC_RECIPE_IDS` (comma-separated, at most 12, empty by default) are
-ever read or shown. Sharing a recipe in the app does **not** make it public here, so list only
-recipes you have the right to publish. Pages are cached for 5 minutes in the service and 5 in
+shown to everyone. Sharing a recipe in the app does **not** make it public here, so list only
+recipes you have the right to publish. Signed-in users can read more, see
+[Sign-in](#sign-in). Pages are cached for 5 minutes in the service and 5 in
 the browser, so allow 10 minutes for an edited or deleted recipe to change.
 
 | Variable | Meaning |
@@ -157,13 +158,16 @@ the browser, so allow 10 minutes for an edited or deleted recipe to change.
 | `CHEF_GCP_PROJECT_ID` | The project with Firestore |
 | `CHEF_STORAGE_BUCKET` | Only images in this bucket are shown; unset shows none |
 | `CHEF_PUBLIC_RECIPE_IDS` | The public recipes, in start page order |
+| `CHEF_FIREBASE_WEB_API_KEY` | Firebase web app's API key (public); turns sign-in on |
+| `CHEF_FIREBASE_WEB_APP_ID` | Firebase web app id (public); turns sign-in on |
 
 Locally: `uv run uvicorn chef_backend.web.main:app --port 8081` (same `.env` as the API).
 
 ### Deploy
 
 Once: a service account that can only read Firestore. The role covers the whole database
-(IAM cannot limit it to some documents); the code reads only the listed recipes.
+(IAM cannot limit it to some documents); without sign-in the code reads only the listed
+recipes.
 
 ```bash
 gcloud iam service-accounts create chef-web --project=YOUR_PROJECT_ID
@@ -200,6 +204,59 @@ gcloud run services update chef-web --project=YOUR_PROJECT_ID --region=europe-no
 *Container instance count*. After the last visit the instance turns idle (not billed) and
 normally disappears within about 15 minutes. If an instance stays *active* without visitors,
 something keeps sending requests: look in *Logs*.
+
+### Sign-in
+
+With both `CHEF_FIREBASE_WEB_*` settings, `/r/{recipe_id}` also serves every other recipe to
+a signed-in Chef user who may see it in the app: their own and the ones shared with the
+community. Without a session every unlisted id answers with the same sign-in page, and the
+database is not read. Without the settings unlisted ids are not found, as before.
+
+- Email and password with Firebase Authentication, in the browser. No registration on the
+  web. Anonymous accounts and unverified email addresses are refused.
+- The session is a Firebase session cookie (`__Host-`, `HttpOnly`, `Secure`,
+  `SameSite=Lax`) that lasts 24 hours. The service stores no sessions and has no secret.
+- Cookies are checked against Google's public keys only, so a revoked, disabled or deleted
+  account, or a copied cookie, keeps access until the cookie expires. Signing out removes
+  the cookie from that browser.
+
+Turning it on, in this order:
+
+1. Let the service create session cookies, and nothing else in Firebase Auth:
+
+   ```bash
+   gcloud iam roles create chefWebSession --project=YOUR_PROJECT_ID \
+     --title="Chef web session" --permissions=firebaseauth.users.createSession --stage=GA
+   gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
+     --member="serviceAccount:chef-web@YOUR_PROJECT_ID.iam.gserviceaccount.com" \
+     --role="projects/YOUR_PROJECT_ID/roles/chefWebSession" --condition=None
+   ```
+
+2. In the Google Cloud console, *APIs & Services* → *Credentials*, open the browser API key
+   and add `https://YOUR_WEB_HOST/*` to its website restrictions. A Cloud Run service can
+   answer on two host names; add each one you share links with.
+3. In the Firebase console, *Authentication* → *Settings*, check that *Email enumeration
+   protection* is on.
+4. Deploy the new image (above), then add the settings:
+
+   ```bash
+   gcloud run services update chef-web --project=YOUR_PROJECT_ID --region=europe-north1 \
+     --update-env-vars="CHEF_FIREBASE_WEB_API_KEY=YOUR_WEB_API_KEY,CHEF_FIREBASE_WEB_APP_ID=YOUR_WEB_APP_ID"
+   ```
+
+5. Open a shared, unlisted recipe in a private window: sign in, check that it shows, sign
+   out, and check that the sign-in page comes back.
+
+To turn it off again:
+
+```bash
+gcloud run services update chef-web --project=YOUR_PROJECT_ID --region=europe-north1 \
+  --remove-env-vars=CHEF_FIREBASE_WEB_API_KEY,CHEF_FIREBASE_WEB_APP_ID
+```
+
+That takes effect for existing sessions too. The role binding and the key restriction can
+then be removed. To go back to an earlier image instead, move the traffic to the previous
+revision with `gcloud run services update-traffic`.
 
 ## Security
 
