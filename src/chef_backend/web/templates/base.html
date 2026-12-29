@@ -9,7 +9,14 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header><a class="brand" href="/">Chef</a></header>
+  <header>
+    <a class="brand" href="/">Chef</a>
+    {% if signed_in %}
+    <form method="post" action="/signout">
+      <button class="secondary" type="submit">Sign out</button>
+    </form>
+    {% endif %}
+  </header>
   <main>
     {% block content %}{% endblock %}
   </main>

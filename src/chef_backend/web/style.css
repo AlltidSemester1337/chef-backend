@@ -27,7 +27,14 @@ header, main, footer {
   padding: 0 1rem;
 }
 
-header { padding-top: 1rem; padding-bottom: 0.5rem; }
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 1rem;
+  padding-bottom: 0.5rem;
+}
+header form { margin: 0; }
 main { padding-bottom: 2rem; }
 footer { padding-bottom: 2rem; font-size: 0.875rem; }
 /* Tall enough to tap: at least 44 px. */
@@ -35,7 +42,7 @@ footer a { display: inline-block; padding: 0.75rem 0; }
 
 a { color: var(--terracotta-700); }
 a:hover { color: var(--terracotta-800); }
-a:focus-visible { outline: 3px solid var(--terracotta-700); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--terracotta-700); outline-offset: 2px; }
 
 .brand {
   font-size: 1.25rem;
@@ -99,3 +106,33 @@ li::marker { color: var(--terracotta-700); font-weight: 600; }
 .card img { aspect-ratio: 16 / 9; }
 .card div { padding: 0.75rem 1rem; }
 .card p { margin: 0.25rem 0 0; }
+
+button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  border: 0;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: default; }
+button.secondary {
+  background: var(--white);
+  color: var(--terracotta-700);
+  border: 1px solid var(--terracotta-200);
+  border-radius: 12px;
+  padding: 0 1rem;
+}
+
+.sign-in { display: grid; gap: 0.5rem; max-width: 24rem; margin: 1.5rem 0; }
+.sign-in label { font-weight: 600; }
+.sign-in input {
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--white);
+  color: inherit;
+  border: 1px solid var(--text-supporting);
+  border-radius: 12px;
+}
+.sign-in button { margin-top: 0.5rem; }
+.error { color: var(--terracotta-800); margin: 0; font-weight: 600; }
