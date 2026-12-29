@@ -21,8 +21,11 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Type check
         run: uv run pyright
-      - name: Tests
-        run: uv run pytest
+      # The runner has Node and several JDKs; this firebase-tools version needs Java 11+.
+      - name: Tests, with the Firestore emulator
+        run: >-
+          npx --yes firebase-tools@13.35.1 emulators:exec
+          --only firestore --project demo-chef-backend "uv run pytest"
 
   secrets-scan:
     runs-on: ubuntu-latest

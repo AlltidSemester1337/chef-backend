@@ -28,3 +28,6 @@ GoogleService-Info.plist
 
 # Local working log (may reference unreleased security work)
 PROGRESS.md
+
+# Firebase emulator logs
+*-debug.log
