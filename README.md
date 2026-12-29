@@ -33,6 +33,13 @@ uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
 
+The Firestore tests are skipped unless the emulator is running. CI runs them; to do the same
+locally (needs Node and Java 11 or later):
+
+```bash
+npx firebase-tools@13.35.1 emulators:exec --only firestore --project demo-chef-backend "uv run pytest"
+```
+
 ### Tool evaluations
 
 Unit tests show that the MCP tools work. The evaluations show that a model *uses* them
