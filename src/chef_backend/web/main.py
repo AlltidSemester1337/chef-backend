@@ -1,4 +1,7 @@
-"""The public recipe pages: GET and HEAD only, no sign-in, no cookies, no JavaScript.
+"""The recipe pages. The listed recipes are public: no sign-in, no cookies, no JavaScript.
+
+With sign-in configured (see sessions.py) every other recipe can be read by the users who
+may see it in the app. Only the sign-in page runs a script.
 
 Run with `uvicorn chef_backend.web.main:app`. Everything happens inside the request
 (no background tasks or open connections), so the service can scale to zero.
@@ -9,17 +12,32 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from google.cloud import firestore
 from jinja2 import Environment, PackageLoader, StrictUndefined
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from chef_backend.recipes.repository import FirestoreRecipeRepository, RecipeRepository
+from chef_backend.recipes.service import RecipeService, is_recipe_id
 from chef_backend.web.catalog import CACHE_SECONDS, PublicCatalog, parse_recipe_ids
 from chef_backend.web.config import WebSettings, get_web_settings
 from chef_backend.web.pages import RecipePage, image_url_prefixes, recipe_page
+from chef_backend.web.sessions import (
+    COOKIE_NAME,
+    MAX_TOKEN_CHARS,
+    SESSION_LIFETIME,
+    FirebaseSessions,
+    InvalidCredentialError,
+    SessionBackend,
+    SignInRefusedError,
+    session_uid,
+    start_session,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +46,10 @@ BETA_URL = "https://github.com/AlltidSemester1337/chef/blob/main/docs/beta.md"
 PRIVACY_URL = "https://github.com/AlltidSemester1337/chef/blob/main/docs/privacy-policy.md"
 PAGE_CACHE = f"public, max-age={int(CACHE_SECONDS)}"
 STATIC_CACHE = "public, max-age=3600"
+# Anything that depends on who is signed in.
+PRIVATE_CACHE = "private, no-store"
 STYLESHEET = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
+SIGN_IN_SCRIPT = (Path(__file__).parent / "signin.js").read_text(encoding="utf-8")
 
 
 @lru_cache
@@ -40,6 +61,52 @@ def get_repository() -> RecipeRepository:
     return FirestoreRecipeRepository(
         firestore.Client(project=project_id), get_timeout_seconds=FIRESTORE_TIMEOUT_SECONDS
     )
+
+
+@lru_cache
+def get_sessions() -> SessionBackend:
+    project_id = get_web_settings().gcp_project_id
+    if not project_id:
+        raise RuntimeError("CHEF_GCP_PROJECT_ID must be set")
+    return FirebaseSessions(project_id)
+
+
+class SessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    id_token: str = Field(alias="idToken", min_length=1, max_length=MAX_TOKEN_CHARS)
+
+
+def same_origin(request: Request) -> None:
+    """Refuse requests that another site made the browser send (CSRF).
+
+    Browsers set these headers themselves; a request with neither is refused too.
+    """
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site is not None:
+        allowed = fetch_site == "same-origin"
+    else:
+        origin = urlsplit(request.headers.get("origin", ""))
+        allowed = bool(origin.netloc) and origin.netloc == request.headers.get("host")
+    if not allowed:
+        raise HTTPException(403, "cross_site_request")
+
+
+def _sign_in_config(settings: WebSettings) -> dict[str, str] | None:
+    """What the sign-in page hands to the Firebase SDK, or None if sign-in is off."""
+    api_key = settings.firebase_web_api_key
+    app_id = settings.firebase_web_app_id
+    project_id = settings.gcp_project_id
+    if not (api_key and app_id and project_id):
+        if api_key or app_id:
+            logger.warning("Sign-in is off: the Firebase web settings are incomplete")
+        return None
+    return {
+        "api_key": api_key,
+        "app_id": app_id,
+        "project_id": project_id,
+        "auth_domain": f"{project_id}.firebaseapp.com",
+    }
 
 
 def _security_headers(bucket: str | None) -> dict[str, str]:
@@ -56,13 +123,37 @@ def _security_headers(bucket: str | None) -> dict[str, str]:
     }
 
 
+def _signed_in_headers(headers: dict[str, str]) -> dict[str, str]:
+    """For pages with the sign-out button: its form may post to us, and only to us."""
+    csp = headers["Content-Security-Policy"].replace("form-action 'none'", "form-action 'self'")
+    # same-origin, not no-referrer: with the latter a form post carries "Origin: null".
+    return {"Content-Security-Policy": csp, "Referrer-Policy": "same-origin"}
+
+
+# Only the sign-in page runs a script and talks to Firebase Auth.
+SIGN_IN_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; "
+        "connect-src 'self' https://identitytoolkit.googleapis.com "
+        "https://securetoken.googleapis.com; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    # The browser API key is restricted by referrer, and Firebase Auth rejects requests
+    # that carry none. Only the origin is sent.
+    "Referrer-Policy": "strict-origin",
+}
+
+
 def create_app(
     settings: WebSettings | None = None,
     repository: Callable[[], RecipeRepository] = get_repository,
+    sessions: Callable[[], SessionBackend] = get_sessions,
 ) -> FastAPI:
     settings = settings or get_web_settings()
     catalog = PublicCatalog(parse_recipe_ids(settings.public_recipe_ids), repository)
     headers = _security_headers(settings.storage_bucket)
+    signed_in_headers = _signed_in_headers(headers)
+    sign_in = _sign_in_config(settings)
     templates = Environment(
         loader=PackageLoader("chef_backend.web", "templates"),
         autoescape=True,
@@ -87,12 +178,17 @@ def create_app(
     )
 
     def page(
-        template: str, status_code: int = 200, cache: str = PAGE_CACHE, **context: object
+        template: str,
+        status_code: int = 200,
+        cache: str = PAGE_CACHE,
+        signed_in: bool = False,
+        **context: object,
     ) -> HTMLResponse:
         html = templates.get_template(template).render(
-            beta_url=BETA_URL, privacy_url=PRIVACY_URL, **context
+            beta_url=BETA_URL, privacy_url=PRIVACY_URL, signed_in=signed_in, **context
         )
-        return HTMLResponse(html, status_code, headers={"Cache-Control": cache})
+        extra = signed_in_headers if signed_in else {}
+        return HTMLResponse(html, status_code, headers={"Cache-Control": cache, **extra})
 
     def not_found() -> HTMLResponse:
         return page("not_found.html", status_code=404, cache="public, max-age=60")
@@ -111,7 +207,9 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
-        response.headers.update(headers)
+        for name, value in headers.items():
+            # A page may have set its own policy.
+            response.headers.setdefault(name, value)
         return response
 
     @app.exception_handler(StarletteHTTPException)
@@ -142,8 +240,37 @@ def create_app(
             image_url=image_url,
         )
 
+    def sign_in_page() -> HTMLResponse:
+        # The same page for every recipe, existing or not: nothing is read before sign-in.
+        response = page("sign_in.html", status_code=401, cache=PRIVATE_CACHE, firebase=sign_in)
+        response.headers.update(SIGN_IN_HEADERS)
+        return response
+
+    def private_recipe(recipe_id: str, cookie: str | None) -> HTMLResponse:
+        """A recipe that is not public, for a signed-in user who may see it.
+
+        Never goes through the catalog's cache, so every view is checked.
+        """
+        try:
+            uid = session_uid(sessions(), cookie) if cookie else None
+            if uid is None:
+                return sign_in_page()
+            found = RecipeService(repository()).get(uid, recipe_id)
+            shown = None if found is None else recipe_page(found, settings.storage_bucket)
+        except Exception as error:
+            # The type only: a message could quote a token or a uid.
+            logger.error("Could not show a recipe to a user: %s", type(error).__name__)
+            response = unavailable()
+            response.headers["Cache-Control"] = PRIVATE_CACHE
+            return response
+        if shown is None:
+            return page("not_found.html", status_code=404, cache=PRIVATE_CACHE, signed_in=True)
+        return page("recipe.html", cache=PRIVATE_CACHE, signed_in=True, recipe=shown)
+
     @app.api_route("/r/{recipe_id}", methods=["GET", "HEAD"])
-    def recipe(recipe_id: str) -> HTMLResponse:
+    def recipe(recipe_id: str, request: Request) -> HTMLResponse:
+        if sign_in and recipe_id not in catalog.recipe_ids and is_recipe_id(recipe_id):
+            return private_recipe(recipe_id, request.cookies.get(COOKIE_NAME))
         try:
             found = load(recipe_id)
         except Exception:
@@ -168,7 +295,57 @@ def create_app(
     def favicon() -> Response:
         return Response(status_code=204, headers={"Cache-Control": STATIC_CACHE})
 
+    if sign_in:
+        _add_session_routes(app, sessions)
+
     return app
+
+
+def _refused(status_code: int, reason: str) -> Response:
+    return JSONResponse({"detail": reason}, status_code, headers={"Cache-Control": PRIVATE_CACHE})
+
+
+def _add_session_routes(app: FastAPI, sessions: Callable[[], SessionBackend]) -> None:
+    @app.api_route("/signin.js", methods=["GET", "HEAD"])
+    def sign_in_script() -> Response:
+        return Response(
+            SIGN_IN_SCRIPT,
+            media_type="text/javascript",
+            headers={"Cache-Control": "public, max-age=300"},
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_: Request, __: RequestValidationError) -> Response:
+        # FastAPI's default answer repeats the input, here an ID token.
+        return _refused(400, "invalid_request")
+
+    @app.post("/session", dependencies=[Depends(same_origin)])
+    def create_session(body: SessionRequest) -> Response:
+        try:
+            cookie = start_session(sessions(), body.id_token)
+        except InvalidCredentialError:
+            return _refused(401, "invalid_id_token")
+        except SignInRefusedError as error:
+            return _refused(403, error.reason)
+        except Exception as error:
+            logger.error("Could not create a session: %s", type(error).__name__)
+            return _refused(503, "unavailable")
+        response = Response(status_code=204, headers={"Cache-Control": PRIVATE_CACHE})
+        response.set_cookie(
+            COOKIE_NAME,
+            cookie,
+            max_age=int(SESSION_LIFETIME.total_seconds()),
+            secure=True,
+            httponly=True,
+            samesite="lax",
+        )
+        return response
+
+    @app.post("/signout", dependencies=[Depends(same_origin)])
+    def sign_out() -> Response:
+        response = RedirectResponse("/", 303, headers={"Cache-Control": PRIVATE_CACHE})
+        response.delete_cookie(COOKIE_NAME, secure=True, httponly=True, samesite="lax")
+        return response
 
 
 app = create_app()

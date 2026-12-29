@@ -16,6 +16,11 @@ class WebSettings(BaseSettings):
     # app is not permission to publish it here: users were told that other Chef users
     # can see it, not everyone.
     public_recipe_ids: str = ""
+    # The Firebase web app that signs visitors in (public values, not secrets). With both
+    # set, signed-in users can read their own and the community's recipes; without them
+    # only the public recipes exist.
+    firebase_web_api_key: str | None = None
+    firebase_web_app_id: str | None = None
 
 
 @lru_cache
