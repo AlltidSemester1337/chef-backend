@@ -10,6 +10,14 @@ from typing import Protocol
 
 
 class AccountDataStore(Protocol):
+    def delete_profile(self, uid: str) -> None:
+        """Delete the user's public profile."""
+        ...
+
+    def remove_recipe_likes(self, uid: str) -> None:
+        """Delete the user's likes, lowering each recipe's counter exactly once."""
+        ...
+
     def delete_user_document(self, uid: str) -> None:
         """Delete users/{uid} and everything below it."""
         ...
@@ -24,7 +32,7 @@ class AccountDataStore(Protocol):
 
     def remove_recipes(self, uid: str) -> None:
         """Remove the uid field from shared recipes; delete the others with their
-        variants and embedding, and queue their images for deletion."""
+        variants, embedding and like counter, and queue their images for deletion."""
         ...
 
     def delete_queued_images(self, uid: str) -> None:
@@ -54,6 +62,9 @@ class AccountDeletion:
     def delete(self, uid: str) -> None:
         """Run every step in order, stopping at the first failure."""
         steps: tuple[tuple[str, Callable[[str], None]], ...] = (
+            ("profile", self._data.delete_profile),
+            # Before the user document: the likes below it say which counters to lower.
+            ("recipe_likes", self._data.remove_recipe_likes),
             ("user_document", self._data.delete_user_document),
             ("mcp_grants", self._data.delete_mcp_grants),
             ("usage", self._data.delete_usage),
