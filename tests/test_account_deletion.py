@@ -10,7 +10,16 @@ from chef_backend.auth import Claims, get_token_verifier
 from chef_backend.main import create_app
 
 AUTH_HEADERS = {"Authorization": "Bearer eyJ-id-token", "X-Firebase-AppCheck": "app-check"}
-STEPS = ["user_document", "mcp_grants", "usage", "recipes", "recipe_images", "sign_in_account"]
+STEPS = [
+    "profile",
+    "recipe_likes",
+    "user_document",
+    "mcp_grants",
+    "usage",
+    "recipes",
+    "recipe_images",
+    "sign_in_account",
+]
 
 
 class RecordingAccount:
@@ -24,6 +33,12 @@ class RecordingAccount:
         if step == self.failing:
             raise RuntimeError(f"cannot reach users/{uid}")
         self.calls.append((step, uid))
+
+    def delete_profile(self, uid: str) -> None:
+        self._run("profile", uid)
+
+    def remove_recipe_likes(self, uid: str) -> None:
+        self._run("recipe_likes", uid)
 
     def delete_user_document(self, uid: str) -> None:
         self._run("user_document", uid)
