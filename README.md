@@ -68,19 +68,14 @@ RUN_TOOL_EVALS=1 uv run pytest tests/test_tool_evals.py -v   # needs ANTHROPIC_A
 `DELETE /v1/account` deletes the caller's account and data. It needs a Firebase ID token
 from a sign-in within the last five minutes (otherwise `403 recent_sign_in_required`) and an
 App Check token, takes no parameters and answers `204`. In order: the public profile
-(`profiles/{uid}`), the user's recipe likes, the `users/{uid}` document with its
-subcollections, MCP codes and tokens, daily usage counts, the user's recipes, and last the
-sign-in account. Shared recipes (`isFavourite`) stay without an owner; all others are
-deleted with their variants, embedding, like counter and image (unless another recipe uses
+(`profiles/{uid}`), the `users/{uid}` document with its subcollections, MCP codes and tokens,
+daily usage counts, the user's recipes, and last the sign-in account. Shared recipes (`isFavourite`) stay without an owner; all others are
+deleted with their variants, embedding and image (unless another recipe uses
 the image). If a step fails it
 answers `503 deletion_incomplete`, the account still exists and the call can be repeated.
 
-Each like (`users/{uid}/recipe_likes/{recipeId}`) is deleted in the same transaction that
-lowers `recipe_likes/{recipeId}.count`, so a repeated call never lowers a counter twice. A
-counter that reaches zero is deleted. Other users' marks for a deleted recipe remain, without
-a counter. The app can still write while the deletion runs, for example from another device:
-a like added before the `users/{uid}` tree is listed is removed and uncounted, but a like or
-profile written after its step has passed stays behind.
+The app can still write while the deletion runs, for example from another device: a profile
+written after its step has passed stays behind.
 
 Firestore access for all of this is covered by `roles/datastore.user`.
 
