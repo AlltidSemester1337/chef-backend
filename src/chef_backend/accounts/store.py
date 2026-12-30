@@ -31,9 +31,6 @@ VARIANTS_PER_TRANSACTION = 400
 IMAGE_QUEUE_COLLECTION = "account_image_deletions"
 # Written by the app (see firestore.rules in the app repository).
 PROFILES_COLLECTION = "profiles"
-# Both the user's own marks, users/{uid}/recipe_likes/{recipeId}, and the public
-# counters, recipe_likes/{recipeId}.
-RECIPE_LIKES_COLLECTION = "recipe_likes"
 
 
 class RecipeImages(Protocol):
@@ -54,14 +51,9 @@ class FirestoreAccountDataStore:
     def delete_profile(self, uid: str) -> None:
         self._client.collection(PROFILES_COLLECTION).document(uid).delete()
 
-    def remove_recipe_likes(self, uid: str) -> None:
-        user_ref: Any = self._client.collection(USERS_COLLECTION).document(uid)
-        for mark in user_ref.collection(RECIPE_LIKES_COLLECTION).list_documents():
-            self._remove_like(mark)
-
     def delete_user_document(self, uid: str) -> None:
         user_ref = self._client.collection(USERS_COLLECTION).document(uid)
-        self._in_batches(self._all_but_likes(user_ref), lambda batch, ref: batch.delete(ref))
+        self._in_batches(_tree(user_ref), lambda batch, ref: batch.delete(ref))
 
     def delete_mcp_grants(self, uid: str) -> None:
         # Codes first: a code left behind could still be exchanged for new tokens.
@@ -75,16 +67,10 @@ class FirestoreAccountDataStore:
         for recipe_ref in self._owned(RECIPES_COLLECTION, uid):
             embedding_ref = self._client.collection(EMBEDDINGS_COLLECTION).document(recipe_ref.id)
             queue_ref = self._client.collection(IMAGE_QUEUE_COLLECTION).document(recipe_ref.id)
-            likes_ref = self._client.collection(RECIPE_LIKES_COLLECTION).document(recipe_ref.id)
             done = False
             while not done:
                 done = _remove_recipe(
-                    self._client.transaction(),
-                    recipe_ref,
-                    embedding_ref,
-                    queue_ref,
-                    likes_ref,
-                    uid,
+                    self._client.transaction(), recipe_ref, embedding_ref, queue_ref, uid
                 )
 
     def delete_queued_images(self, uid: str) -> None:
@@ -103,23 +89,6 @@ class FirestoreAccountDataStore:
             if name is not None and name not in in_use:
                 self._images.delete(name)
             entry.reference.delete()
-
-    def _all_but_likes(self, user_ref: Any) -> Iterator[Any]:
-        """The user's tree without the likes, which are removed here one by one.
-
-        A like added after remove_recipe_likes ran must not be deleted in a batch: its
-        counter would never be lowered.
-        """
-        likes = f"{user_ref.path}/{RECIPE_LIKES_COLLECTION}/"
-        for ref in _tree(user_ref):
-            if ref.path.startswith(likes):
-                self._remove_like(ref)
-            else:
-                yield ref
-
-    def _remove_like(self, mark_ref: Any) -> None:
-        counter_ref = self._client.collection(RECIPE_LIKES_COLLECTION).document(mark_ref.id)
-        _remove_like(self._client.transaction(), mark_ref, counter_ref)
 
     def _object_name(self, snapshot: Any) -> str | None:
         data: dict[str, Any] = snapshot.to_dict() or {}
@@ -144,29 +113,11 @@ class FirestoreAccountDataStore:
 
 
 @firestore.transactional  # pyright: ignore[reportUnknownMemberType]
-def _remove_like(transaction: firestore.Transaction, mark_ref: Any, counter_ref: Any) -> None:
-    """Delete one like and lower its counter together, so a rerun cannot lower it twice."""
-    if not mark_ref.get(transaction=transaction).exists:
-        return
-    counter = counter_ref.get(transaction=transaction)
-    transaction.delete(mark_ref)  # pyright: ignore[reportUnknownMemberType]
-    if not counter.exists:
-        return  # deleted with its recipe
-    data: dict[str, Any] = counter.to_dict() or {}
-    count = data.get("count")
-    if isinstance(count, int) and count > 1:
-        transaction.update(counter_ref, {"count": count - 1})  # pyright: ignore[reportUnknownMemberType]
-    else:
-        transaction.delete(counter_ref)  # pyright: ignore[reportUnknownMemberType]
-
-
-@firestore.transactional  # pyright: ignore[reportUnknownMemberType]
 def _remove_recipe(
     transaction: firestore.Transaction,
     recipe_ref: Any,
     embedding_ref: Any,
     queue_ref: Any,
-    likes_ref: Any,
     uid: str,
 ) -> bool:
     """Unlink or delete one recipe; False if variants remain and it must run again.
@@ -187,8 +138,6 @@ def _remove_recipe(
     if len(variants) == VARIANTS_PER_TRANSACTION:
         return False
     transaction.delete(embedding_ref)  # pyright: ignore[reportUnknownMemberType]
-    # Other users' marks stay; removing them later accepts the missing counter.
-    transaction.delete(likes_ref)  # pyright: ignore[reportUnknownMemberType]
     transaction.delete(recipe_ref)  # pyright: ignore[reportUnknownMemberType]
     if isinstance(data.get("imageUrl"), str):
         transaction.set(queue_ref, {"uid": uid, "imageUrl": data["imageUrl"]})  # pyright: ignore[reportUnknownMemberType]

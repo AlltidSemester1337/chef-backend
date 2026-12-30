@@ -12,7 +12,6 @@ from chef_backend.main import create_app
 AUTH_HEADERS = {"Authorization": "Bearer eyJ-id-token", "X-Firebase-AppCheck": "app-check"}
 STEPS = [
     "profile",
-    "recipe_likes",
     "user_document",
     "mcp_grants",
     "usage",
@@ -36,9 +35,6 @@ class RecordingAccount:
 
     def delete_profile(self, uid: str) -> None:
         self._run("profile", uid)
-
-    def remove_recipe_likes(self, uid: str) -> None:
-        self._run("recipe_likes", uid)
 
     def delete_user_document(self, uid: str) -> None:
         self._run("user_document", uid)
