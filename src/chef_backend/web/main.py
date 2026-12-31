@@ -1,7 +1,8 @@
 """The recipe pages. The listed recipes are public: no sign-in, no cookies, no JavaScript.
 
 With sign-in configured (see sessions.py) every other recipe can be read by the users who
-may see it in the app. Only the sign-in page runs a script.
+may see it in the app, and there are pages to sign in, reset a password and (with a setting
+of its own) create an account. Only the pages with those forms run a script.
 
 Run with `uvicorn chef_backend.web.main:app`. Everything happens inside the request
 (no background tasks or open connections), so the service can scale to zero.
@@ -26,6 +27,7 @@ from chef_backend.recipes.repository import FirestoreRecipeRepository, RecipeRep
 from chef_backend.recipes.service import RecipeService, is_recipe_id
 from chef_backend.web.catalog import CACHE_SECONDS, PublicCatalog, parse_recipe_ids
 from chef_backend.web.config import WebSettings, get_web_settings
+from chef_backend.web.emulator import auth_emulator_origin
 from chef_backend.web.pages import RecipePage, image_url_prefixes, recipe_page
 from chef_backend.web.sessions import (
     COOKIE_NAME,
@@ -44,12 +46,16 @@ logger = logging.getLogger(__name__)
 FIRESTORE_TIMEOUT_SECONDS = 3.0
 BETA_URL = "https://github.com/AlltidSemester1337/chef/blob/main/docs/beta.md"
 PRIVACY_URL = "https://github.com/AlltidSemester1337/chef/blob/main/docs/privacy-policy.md"
+DELETE_ACCOUNT_URL = "https://github.com/AlltidSemester1337/chef/blob/main/docs/delete-account.md"
 PAGE_CACHE = f"public, max-age={int(CACHE_SECONDS)}"
 STATIC_CACHE = "public, max-age=3600"
 # Anything that depends on who is signed in.
 PRIVATE_CACHE = "private, no-store"
 STYLESHEET = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
-SIGN_IN_SCRIPT = (Path(__file__).parent / "signin.js").read_text(encoding="utf-8")
+SCRIPTS = {
+    name: (Path(__file__).parent / name).read_text(encoding="utf-8")
+    for name in ("firebase.js", "signin.js", "reset.js", "signup.js")
+}
 
 
 @lru_cache
@@ -130,18 +136,21 @@ def _signed_in_headers(headers: dict[str, str]) -> dict[str, str]:
     return {"Content-Security-Policy": csp, "Referrer-Policy": "same-origin"}
 
 
-# Only the sign-in page runs a script and talks to Firebase Auth.
-SIGN_IN_HEADERS = {
-    "Content-Security-Policy": (
-        "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; "
-        "connect-src 'self' https://identitytoolkit.googleapis.com "
-        "https://securetoken.googleapis.com; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    ),
-    # The browser API key is restricted by referrer, and Firebase Auth rejects requests
-    # that carry none. Only the origin is sent.
-    "Referrer-Policy": "strict-origin",
-}
+def _form_headers(emulator: str | None) -> dict[str, str]:
+    """Only the pages with a form for Firebase Auth run a script and talk to it."""
+    connect = "'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com" + (
+        f" {emulator}" if emulator else ""
+    )
+    return {
+        "Content-Security-Policy": (
+            "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; "
+            f"connect-src {connect}; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        ),
+        # The browser API key is restricted by referrer, and Firebase Auth rejects requests
+        # that carry none. Only the origin is sent.
+        "Referrer-Policy": "strict-origin",
+    }
 
 
 def create_app(
@@ -154,6 +163,12 @@ def create_app(
     headers = _security_headers(settings.storage_bucket)
     signed_in_headers = _signed_in_headers(headers)
     sign_in = _sign_in_config(settings)
+    # Also checked with sign-in off: the Admin SDK reads the variable on its own.
+    emulator = auth_emulator_origin(settings.environment)
+    form_headers = _form_headers(emulator)
+    account_creation = settings.web_account_creation and sign_in is not None
+    if settings.web_account_creation and not sign_in:
+        logger.warning("Account creation is off: it needs sign-in")
     templates = Environment(
         loader=PackageLoader("chef_backend.web", "templates"),
         autoescape=True,
@@ -185,7 +200,12 @@ def create_app(
         **context: object,
     ) -> HTMLResponse:
         html = templates.get_template(template).render(
-            beta_url=BETA_URL, privacy_url=PRIVACY_URL, signed_in=signed_in, **context
+            beta_url=BETA_URL,
+            privacy_url=PRIVACY_URL,
+            delete_account_url=DELETE_ACCOUNT_URL,
+            account_creation=account_creation,
+            signed_in=signed_in,
+            **context,
         )
         extra = signed_in_headers if signed_in else {}
         return HTMLResponse(html, status_code, headers={"Cache-Control": cache, **extra})
@@ -218,8 +238,20 @@ def create_app(
             return not_found()
         return PlainTextResponse(error.detail, error.status_code, headers=error.headers)
 
+    def has_session(request: Request) -> bool:
+        cookie = request.cookies.get(COOKIE_NAME)
+        if not (sign_in and cookie):
+            return False
+        try:
+            return session_uid(sessions(), cookie) is not None
+        except Exception as error:
+            # The start page works without knowing; the type only, as below.
+            logger.error("Could not check a session: %s", type(error).__name__)
+            return False
+
     @app.api_route("/", methods=["GET", "HEAD"])
-    def start() -> HTMLResponse:
+    def start(request: Request) -> HTMLResponse:
+        signed_in = has_session(request)
         recipes: list[RecipePage] = []
         failed = False
         for recipe_id in catalog.recipe_ids:
@@ -233,18 +265,45 @@ def create_app(
             if recipe is not None:
                 recipes.append(recipe)
         image_url = next((r.image_url for r in recipes if r.image_url), None)
-        return page(
+        cache = "no-store" if failed else PAGE_CACHE
+        response = page(
             "start.html",
-            cache="no-store" if failed else PAGE_CACHE,
+            cache=PRIVATE_CACHE if signed_in else cache,
+            signed_in=signed_in,
             recipes=recipes,
             image_url=image_url,
         )
+        if sign_in:
+            # Or the browser would show its copy from before signing in.
+            response.headers["Vary"] = "Cookie"
+        return response
+
+    def form_page(template: str, status_code: int = 200) -> HTMLResponse:
+        response = page(
+            template,
+            status_code=status_code,
+            cache=PRIVATE_CACHE,
+            firebase=sign_in,
+            emulator=emulator,
+        )
+        response.headers.update(form_headers)
+        return response
 
     def sign_in_page() -> HTMLResponse:
         # The same page for every recipe, existing or not: nothing is read before sign-in.
-        response = page("sign_in.html", status_code=401, cache=PRIVATE_CACHE, firebase=sign_in)
-        response.headers.update(SIGN_IN_HEADERS)
-        return response
+        return form_page("sign_in.html", status_code=401)
+
+    def add_form_page(path: str, template: str) -> None:
+        def show() -> HTMLResponse:
+            return form_page(template)
+
+        app.add_api_route(path, show, methods=["GET", "HEAD"])
+
+    if sign_in:
+        add_form_page("/signin", "sign_in_alone.html")
+        add_form_page("/reset", "reset.html")
+    if account_creation:
+        add_form_page("/signup", "sign_up.html")
 
     def private_recipe(recipe_id: str, cookie: str | None) -> HTMLResponse:
         """A recipe that is not public, for a signed-in user who may see it.
@@ -297,6 +356,11 @@ def create_app(
 
     if sign_in:
         _add_session_routes(app, sessions)
+        _add_script(app, "firebase.js")
+        _add_script(app, "signin.js")
+        _add_script(app, "reset.js")
+    if account_creation:
+        _add_script(app, "signup.js")
 
     return app
 
@@ -305,15 +369,18 @@ def _refused(status_code: int, reason: str) -> Response:
     return JSONResponse({"detail": reason}, status_code, headers={"Cache-Control": PRIVATE_CACHE})
 
 
-def _add_session_routes(app: FastAPI, sessions: Callable[[], SessionBackend]) -> None:
-    @app.api_route("/signin.js", methods=["GET", "HEAD"])
-    def sign_in_script() -> Response:
+def _add_script(app: FastAPI, name: str) -> None:
+    def script() -> Response:
         return Response(
-            SIGN_IN_SCRIPT,
+            SCRIPTS[name],
             media_type="text/javascript",
             headers={"Cache-Control": "public, max-age=300"},
         )
 
+    app.add_api_route(f"/{name}", script, methods=["GET", "HEAD"])
+
+
+def _add_session_routes(app: FastAPI, sessions: Callable[[], SessionBackend]) -> None:
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_: Request, __: RequestValidationError) -> Response:
         # FastAPI's default answer repeats the input, here an ID token.

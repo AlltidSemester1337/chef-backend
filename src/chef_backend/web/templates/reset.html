@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Reset your password – Chef{% endblock %}
+{% block content %}
+<h1>Reset your password</h1>
+<form id="reset" class="sign-in" method="post"
+  {% include "firebase_data.html" %}>
+  <label for="email">Email</label>
+  <input id="email" name="email" type="email" autocomplete="username" required>
+  <p id="error" class="error" role="alert" hidden></p>
+  <button class="button" type="submit" disabled>Send reset email</button>
+</form>
+<div id="done" tabindex="-1" hidden>
+  <h2>Check your email</h2>
+  <p>If there is an account for this address, we have sent a link for choosing a new password.
+    Then come back and sign in.</p>
+</div>
+<noscript><p class="notice">Resetting a password needs JavaScript.</p></noscript>
+<p><a class="action" href="/signin">Back to sign in</a></p>
+<script type="module" src="/reset.js"></script>
+{% endblock %}

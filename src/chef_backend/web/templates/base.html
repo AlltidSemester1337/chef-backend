@@ -20,6 +20,11 @@
   <main>
     {% block content %}{% endblock %}
   </main>
-  <footer><a href="{{ privacy_url }}">Privacy policy</a></footer>
+  <footer>
+    <a href="{{ privacy_url }}">Privacy policy</a>
+    {% if account_creation %}
+    · <a href="{{ delete_account_url }}">Delete your account</a>
+    {% endif %}
+  </footer>
 </body>
 </html>

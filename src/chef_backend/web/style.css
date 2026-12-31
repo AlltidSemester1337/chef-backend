@@ -139,5 +139,7 @@ button.secondary {
   border-radius: 12px;
 }
 .sign-in button { margin-top: 0.5rem; }
+.sign-in[hidden] { display: none; }
+.sign-in .hint { margin: 0; }
 .action { display: inline-block; padding: 0.6rem 0; }
 .error { color: var(--terracotta-800); margin: 0; font-weight: 600; }

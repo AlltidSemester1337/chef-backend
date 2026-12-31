@@ -28,6 +28,13 @@ OWNER_UID = "synthetic-owner-uid"
 PRIVACY_LINK = f'<a href="{PRIVACY_URL}">Privacy policy</a>'
 
 
+@pytest.fixture(autouse=True)
+def no_emulator(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The whole suite may run next to the Auth emulator; these tests describe the service
+    # without it.
+    monkeypatch.delenv("FIREBASE_AUTH_EMULATOR_HOST", raising=False)
+
+
 def make_recipe(recipe_id: str = "soup", **fields: Any) -> Recipe:
     return Recipe.model_validate(
         {

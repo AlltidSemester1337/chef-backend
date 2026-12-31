@@ -172,6 +172,7 @@ the browser, so allow 10 minutes for an edited or deleted recipe to change.
 | `CHEF_PUBLIC_RECIPE_IDS` | The public recipes, in start page order |
 | `CHEF_FIREBASE_WEB_API_KEY` | Firebase web app's API key (public); turns sign-in on |
 | `CHEF_FIREBASE_WEB_APP_ID` | Firebase web app id (public); turns sign-in on |
+| `CHEF_WEB_ACCOUNT_CREATION` | `true` adds [account creation](#accounts); off by default, needs sign-in |
 
 Locally: `uv run uvicorn chef_backend.web.main:app --port 8081` (same `.env` as the API).
 
@@ -224,8 +225,12 @@ a signed-in Chef user who may see it in the app: their own and the ones shared w
 community. Without a session every unlisted id answers with the same sign-in page, and the
 database is not read. Without the settings unlisted ids are not found, as before.
 
-- Email and password with Firebase Authentication, in the browser. No registration on the
-  web. Anonymous accounts and unverified email addresses are refused.
+- Email and password with Firebase Authentication, in the browser. Anonymous accounts and
+  unverified email addresses are refused.
+- `/signin` signs in without a recipe link and leads to the start page, which then has a
+  sign-out button. The page never takes a redirect target from the request.
+- `/reset` sends Firebase's password reset email. After a sign-in with the right password on
+  an unverified account, the page offers to send the verification email again.
 - The session is a Firebase session cookie (`__Host-`, `HttpOnly`, `Secure`,
   `SameSite=Lax`) that lasts 24 hours. The service stores no sessions and has no secret.
 - Cookies are checked against Google's public keys only, so a revoked, disabled or deleted
@@ -269,6 +274,62 @@ gcloud run services update chef-web --project=YOUR_PROJECT_ID --region=europe-no
 That takes effect for existing sessions too. The role binding and the key restriction can
 then be removed. To go back to an earlier image instead, move the traffic to the previous
 revision with `gcloud run services update-traffic`.
+
+### Accounts
+
+With `CHEF_WEB_ACCOUNT_CREATION=true` there is also `/signup`, linked from the start page and
+the sign-in pages. The browser creates the account with Firebase Auth, which emails a
+verification link; the visitor opens it, comes back and signs in. Nothing is stored by this
+service.
+
+**What the pages hide.** Creating an account and resetting a password answer the same whether
+or not the address has an account, and a failed sign-in does not say which part was wrong.
+
+**What they do not hide.** The pages call Firebase Auth from the browser with the public web
+API key, so anyone can call the same API directly. Its sign-up method answers `EMAIL_EXISTS`
+for an address that has an account, also with *email enumeration protection* on
+([documentation](https://cloud.google.com/identity-platform/docs/admin/email-enumeration-protection)).
+For the same reason the switch hides the web page only: it does not change who can create an
+account in the Firebase project.
+
+Before turning it on:
+
+1. Update the privacy policy to cover accounts created on the web.
+2. Turn [sign-in](#sign-in) on, and check that *Email enumeration protection* is on.
+3. In the Google Cloud console, check that the website restrictions of the browser API key
+   include `https://YOUR_PROJECT_ID.firebaseapp.com/*` as well as the web host: the links in
+   Firebase's emails open pages on that domain.
+4. In the Firebase console, *Authentication* → *Templates*, check the sender name and text of
+   the verification and password reset emails. The pages ask for them in English.
+5. `gcloud run services update chef-web --project=YOUR_PROJECT_ID --region=europe-north1
+   --update-env-vars=CHEF_WEB_ACCOUNT_CREATION=true`
+
+To turn it off again, remove the variable with `--remove-env-vars=CHEF_WEB_ACCOUNT_CREATION`.
+
+### Running against the Auth emulator
+
+For local runs and tests without a Firebase project (needs Node and Java 11 or later). With
+`FIREBASE_AUTH_EMULATOR_HOST` set, the pages and the service use the emulator; emails are not
+sent, their links are printed in the emulator's output. The recipe pages refuse to start with it
+when `CHEF_ENVIRONMENT` is `prod`. Set it in the shell, not in `.env`.
+
+```bash
+npx firebase-tools@13.35.1 emulators:start --only auth --project demo-chef-backend
+```
+
+```bash
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 CHEF_GCP_PROJECT_ID=demo-chef-backend \
+  CHEF_FIREBASE_WEB_API_KEY=fake-api-key CHEF_FIREBASE_WEB_APP_ID=1:123:web:abc \
+  CHEF_WEB_ACCOUNT_CREATION=true CHEF_PUBLIC_RECIPE_IDS= \
+  uv run uvicorn chef_backend.web.main:app --port 8081
+```
+
+Then open `http://localhost:8081/`. Recipe pages also need the Firestore emulator. The tests
+of the account flows are skipped unless the variable is set:
+
+```bash
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 uv run pytest tests/test_web_auth_emulator.py
+```
 
 ## Security
 
