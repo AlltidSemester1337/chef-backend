@@ -1,7 +1,10 @@
 {% extends "base.html" %}
+{% from "parts.html" import carrot %}
 {% block title %}Page not found – Chef{% endblock %}
+{% block body_class %}form-screen{% endblock %}
 {% block content %}
+{{ carrot() }}
 <h1>We couldn’t find that page</h1>
-<p>The link may be mistyped, or the recipe is not shared here.</p>
-<p><a class="button" href="/">Go to the start page</a></p>
+<p class="center">The link may be mistyped, or the recipe is not shared here.</p>
+<p><a class="button button-wide" href="/">Go to the start page</a></p>
 {% endblock %}

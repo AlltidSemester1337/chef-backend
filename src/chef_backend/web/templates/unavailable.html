@@ -1,6 +1,9 @@
 {% extends "base.html" %}
+{% from "parts.html" import carrot %}
 {% block title %}Try again soon – Chef{% endblock %}
+{% block body_class %}form-screen{% endblock %}
 {% block content %}
+{{ carrot() }}
 <h1>The recipe can’t be shown right now</h1>
-<p>Please try again in a moment.</p>
+<p class="center">Please try again in a moment.</p>
 {% endblock %}

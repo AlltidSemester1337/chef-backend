@@ -25,8 +25,12 @@ class RecipePage:
     summary: str
     description: str
     image_url: str | None
-    facts: list[tuple[str, str]]
-    ingredients: list[str]
+    # "Prep 10 minutes, cook 25 minutes", or "" when neither is known.
+    times: str
+    difficulty: str
+    servings: str
+    # (quantity and unit, name); either may be "".
+    ingredients: list[tuple[str, str]]
     steps: list[str]
     tips: list[str]
     ai_generated: bool
@@ -55,12 +59,6 @@ def safe_image_url(url: str | None, bucket: str | None) -> str | None:
 
 
 def recipe_page(recipe: Recipe, bucket: str | None) -> RecipePage:
-    facts = [
-        ("Servings", recipe.servings),
-        ("Prep time", recipe.prep_time),
-        ("Cooking time", recipe.cooking_time),
-        ("Difficulty", _DIFFICULTY.get(recipe.difficulty or "", "")),
-    ]
     summary = recipe.summary.strip()
     return RecipePage(
         id=recipe.id,
@@ -68,8 +66,10 @@ def recipe_page(recipe: Recipe, bucket: str | None) -> RecipePage:
         summary=summary,
         description=short_summary(summary) or "A recipe from Chef.",
         image_url=safe_image_url(recipe.image_url, bucket),
-        facts=[(label, value.strip()) for label, value in facts if value.strip()],
-        ingredients=[_ingredient_line(i) for i in recipe.ingredients],
+        times=_times(recipe.prep_time, recipe.cooking_time),
+        difficulty=_DIFFICULTY.get(recipe.difficulty or "", ""),
+        servings=_servings(recipe.servings),
+        ingredients=[_ingredient(i) for i in recipe.ingredients],
         steps=_steps(recipe.instructions),
         tips=_tips(recipe.tips_and_tricks),
         # None means unknown origin, which gets no label either way.
@@ -77,9 +77,27 @@ def recipe_page(recipe: Recipe, bucket: str | None) -> RecipePage:
     )
 
 
-def _ingredient_line(ingredient: Ingredient) -> str:
-    parts = (ingredient.quantity, ingredient.unit, ingredient.name)
-    return " ".join(part.strip() for part in parts if part.strip())
+def _times(prep: str, cooking: str) -> str:
+    """One line, as the app's formatPrepCookTime writes it."""
+    prep, cooking = prep.strip(), cooking.strip()
+    if prep and cooking:
+        return f"Prep {prep}, cook {cooking}"
+    if prep:
+        return f"Prep {prep}"
+    return f"Cook {cooking}" if cooking else ""
+
+
+def _servings(servings: str) -> str:
+    """Stored as "4" or as "4 servings"; the latter needs no label."""
+    servings = servings.strip()
+    if not servings or "serving" in servings.lower():
+        return servings
+    return f"Servings: {servings}"
+
+
+def _ingredient(ingredient: Ingredient) -> tuple[str, str]:
+    amount = (ingredient.quantity.strip(), ingredient.unit.strip())
+    return " ".join(part for part in amount if part), ingredient.name.strip()
 
 
 def _tips(text: str) -> list[str]:

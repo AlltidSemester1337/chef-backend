@@ -165,6 +165,13 @@ recipes you have the right to publish. Signed-in users can read more, see
 [Sign-in](#sign-in). Pages are cached for 5 minutes in the service and 5 in
 the browser, so allow 10 minutes for an edited or deleted recipe to change.
 
+The pages follow the look of the Android app: its colours, type, corners and spacing are CSS
+variables in `web/style.css`, and the shared parts (button, field, recipe card, tabs, icons,
+wave edge) are Jinja macros in `web/templates/parts.html`. The font, Figtree, is served from
+`/fonts/` with its licence (`/fonts/OFL.txt`), never from another host. A font's address
+carries a digest of its content and is cached for a year, so to change one, replace the file
+in `web/fonts/` and deploy.
+
 | Variable | Meaning |
 | --- | --- |
 | `CHEF_GCP_PROJECT_ID` | The project with Firestore |

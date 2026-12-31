@@ -1,145 +1,384 @@
-/* Colours from the Android app's theme (ui/theme/Color.kt). */
+/* The Android app's theme (ui/theme/) and shared parts (ui/components/). One CSS px is one
+   dp or sp of the app; sizes of text are in rem so that the browser's font size applies. */
+
+@font-face { font-family: Figtree; font-weight: 400; font-display: swap; src: url("/fonts/figtree-regular.woff2") format("woff2"); }
+@font-face { font-family: Figtree; font-weight: 600; font-display: swap; src: url("/fonts/figtree-semibold.woff2") format("woff2"); }
+@font-face { font-family: Figtree; font-weight: 700; font-display: swap; src: url("/fonts/figtree-bold.woff2") format("woff2"); }
+@font-face { font-family: Figtree; font-weight: 800; font-display: swap; src: url("/fonts/figtree-extrabold.woff2") format("woff2"); }
+/* The app has no italic files either: italic is slanted by the system, here as there. */
+
 :root {
   --terracotta-50: #fff7f5;
   --terracotta-100: #fff1ed;
   --terracotta-200: #f9d8cf;
+  --terracotta-600: #c45234;
   --terracotta-700: #a9462c;
   --terracotta-800: #8d3c27;
+  --wave-1: #e07a5f;
+  --wave-2: #f3bcae;
   --background: #fffdfc;
   --white: #ffffff;
   --text: #403633;
+  --text-secondary: #736864;
   --text-supporting: #5f5451;
+
+  --font: Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --headline: italic 800 1.5rem/1.2083 var(--font);   /* headlineLarge 24/29 */
+  --body: 400 1rem/1.5 var(--font);                   /* bodyLarge 16/24 */
+  --body-small: 400 0.875rem/1.45 var(--font);        /* bodyMedium 14 */
+  --label: 600 0.875rem/1.4 var(--font);              /* labelMedium 14 */
+
+  --corner-small: 8px;
+  --corner-large: 16px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --tap: 44px;
+  --column: 30rem;
+  --margin-left: max(var(--space-4), env(safe-area-inset-left));
+  --margin-right: max(var(--space-4), env(safe-area-inset-right));
 }
 
 * { box-sizing: border-box; }
-
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0;
   background: var(--background);
   color: var(--text);
-  font: 1rem/1.6 Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: var(--body);
   overflow-wrap: break-word;
 }
-
-header, main, footer {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 0 1rem;
+[hidden] { display: none !important; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
+/* The app is a phone app: on wider screens the same column, centred. */
+.screen {
+  position: relative;
+  max-width: var(--column);
+  margin: 0 auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow: hidden;
+}
+header, main, footer { padding-left: var(--margin-left); padding-right: var(--margin-right); }
 header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 0.65rem;
-  padding-bottom: 0.15rem;
+  gap: var(--space-2);
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
 }
 header form { margin: 0; }
-main { padding-bottom: 2rem; }
-footer { padding-bottom: 2rem; font-size: 0.875rem; }
-/* Tall enough to tap: at least 44 px. */
-footer a { display: inline-block; padding: 0.75rem 0; }
+main { flex: 1; padding-bottom: var(--space-6); }
+footer {
+  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
+  font: var(--body-small);
+  color: var(--text-supporting);
+  text-align: center;
+}
+footer a { display: inline-block; padding: 12px var(--space-1); }
 
-a { color: var(--terracotta-700); }
+a { color: var(--terracotta-700); text-underline-offset: 0.15em; }
 a:hover { color: var(--terracotta-800); }
 a:focus-visible,
 button:focus-visible,
 input:focus-visible { outline: 3px solid var(--terracotta-700); outline-offset: 2px; }
 
 .brand {
-  display: inline-block;
-  padding: 0.35rem 0;
-  font-size: 1.25rem;
-  font-weight: 800;
-  font-style: italic;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font: var(--headline);
+  color: var(--terracotta-700);
   text-decoration: none;
 }
 
-h1, h2, h3 { line-height: 1.25; }
-h1 { font-size: 1.75rem; font-weight: 800; font-style: italic; margin: 0.75rem 0 1rem; }
-h2 { font-size: 1.3rem; margin: 2rem 0 0.75rem; }
-h3 { font-size: 1.1rem; margin: 0 0 0.25rem; }
-
-img { display: block; width: 100%; height: auto; object-fit: cover; }
-figure { margin: 0 0 1rem; }
-figure img { aspect-ratio: 4 / 3; border-radius: 16px; }
-figcaption, .hint { font-size: 0.875rem; color: var(--text-supporting); }
-
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+h1 { font: var(--headline); margin: var(--space-4) 0; text-wrap: balance; }
+h2 { font: 600 1rem/1.25 var(--font); margin: var(--space-6) 0 var(--space-3); }
+p { margin: var(--space-3) 0; }
+[role="list"] { list-style: none; padding: 0; }
+img { display: block; width: 100%; object-fit: cover; }
+.hint { font: var(--body-small); color: var(--text-supporting); }
+.center { text-align: center; }
 .text { white-space: pre-line; }
+
+.icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Buttons: 8 px corners, Terracotta 600, labelLarge. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-6);
+  border: 1px solid var(--terracotta-600);
+  border-radius: var(--corner-small);
+  background: var(--terracotta-600);
+  color: var(--white);
+  font: 600 1rem/1.25 var(--font);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button:hover { background: var(--terracotta-700); border-color: var(--terracotta-700); color: var(--white); }
+.button:disabled { opacity: 0.6; cursor: default; }
+.button-wide { width: 100%; }
+.button-outlined,
+.button-quiet { background: transparent; color: var(--terracotta-700); }
+.button-outlined:hover,
+.button-quiet:hover { background: var(--terracotta-100); color: var(--terracotta-800); }
+.button-quiet { border-color: transparent; padding: var(--space-2); }
+
+/* A text link that is tall enough to tap. */
+.action { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--tap); font-weight: 600; }
 
 .notice {
   background: var(--terracotta-100);
   color: var(--terracotta-800);
   border: 1px solid var(--terracotta-200);
-  border-radius: 12px;
-  padding: 0.75rem 1rem;
+  border-radius: var(--corner-small);
+  padding: var(--space-3) var(--space-4);
+  font: var(--body-small);
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: 0.5rem;
-  margin: 1.5rem 0;
-}
-.facts div { background: var(--terracotta-50); border-radius: 12px; padding: 0.5rem 0.75rem; }
-.facts dt { font-size: 0.875rem; color: var(--text-supporting); }
-.facts dd { margin: 0; font-weight: 600; }
-
-.ingredients, .steps, .tips { padding-left: 1.25rem; }
-.ingredients li, .steps li, .tips li { margin-bottom: 0.5rem; }
-li::marker { color: var(--terracotta-700); font-weight: 600; }
-
-.button {
-  display: inline-block;
-  background: var(--terracotta-700);
-  color: var(--white);
-  border-radius: 12px;
-  padding: 0.65rem 1.25rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-.button:hover { background: var(--terracotta-800); color: var(--white); }
-
-.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
-.card {
+/* Fields: InputField.kt. The border is darker than the app's (Terracotta 200, 1.3:1). */
+.form { display: grid; gap: var(--space-6); margin: var(--space-8) 0 var(--space-4); }
+.field { display: grid; gap: var(--space-2); }
+.field label { font: var(--label); }
+.field input {
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--text-supporting);
+  border-radius: var(--corner-small);
   background: var(--white);
-  border: 1px solid var(--terracotta-200);
-  border-radius: 16px;
-  overflow: hidden;
+  color: var(--text);
+  /* 16 px: iOS zooms in on smaller fields. */
+  font: var(--body);
 }
-.card img { aspect-ratio: 16 / 9; }
-.card div { padding: 0.75rem 1rem; }
-.card p { margin: 0.25rem 0 0; }
+.field input::placeholder { color: var(--text-secondary); opacity: 1; }
+.field .hint { margin: calc(var(--space-1) * -1) 0 0; }
+.forgot { margin: calc(var(--space-4) * -1) 0; text-align: right; font: var(--label); }
+.error { margin: 0; color: var(--terracotta-800); font-weight: 600; }
 
-button {
-  font: inherit;
-  font-weight: 600;
-  min-height: 2.75rem;
+/* Sign-in and the other short screens. */
+.form-screen h1 { text-align: center; margin-top: var(--space-8); }
+
+.carrot {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.carrot-back { fill: var(--terracotta-200); fill-opacity: 0.7; }
+.carrot-front { fill: var(--terracotta-100); fill-opacity: 0.7; }
+.form-screen .carrot { top: 112px; left: 22%; width: 72%; max-width: 288px; transform: rotate(11deg); opacity: 0.4; }
+
+/* The wave: WaveDivider.kt. */
+.wave { display: block; overflow: hidden; fill: none; stroke-width: 3; }
+.wave-mask { fill: var(--background); stroke: none; }
+.wave-1 { stroke: var(--wave-1); }
+.wave-2 { stroke: var(--wave-2); }
+.wave-3 { stroke: var(--terracotta-100); }
+.wave rect { stroke: none; }
+.wave-divider { margin: var(--space-6) calc(var(--margin-right) * -1) var(--space-6) calc(var(--margin-left) * -1); width: calc(100% + var(--margin-left) + var(--margin-right)); }
+
+/* Recipe page: DetailScreen.kt. */
+.hero {
+  position: relative;
+  margin: 0 calc(var(--margin-right) * -1) 9px calc(var(--margin-left) * -1);
+}
+.hero img { height: calc(280px + env(safe-area-inset-top)); }
+.wave-hero { position: absolute; left: 0; top: calc(100% - 11px); }
+.hero figcaption {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-4);
+  padding: 2px var(--space-2);
+  border-radius: var(--corner-small);
+  background: rgb(255 253 252 / 0.9);
+  font: 400 0.75rem/1.4 var(--font);
+}
+/* Over the image, the header is two buttons as in the app: back (to Chef) and sign out. */
+.has-hero header { position: absolute; z-index: 1; top: 0; left: 0; right: 0; padding-left: max(var(--space-2), env(safe-area-inset-left)); padding-right: max(var(--space-2), env(safe-area-inset-right)); }
+.has-hero header .brand,
+.has-hero header .button {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: var(--corner-small);
   border: 0;
+  background: rgb(255 253 252 / 0.9);
+  color: var(--text);
+  font: var(--label);
+}
+.has-hero header form { margin-left: auto; }
+.has-hero .icon { width: 1.25rem; height: 1.25rem; }
+.has-hero main .icon { width: 1rem; height: 1rem; }
+.has-hero h1 { margin-top: var(--space-4); }
+.recipe h1 { margin-bottom: var(--space-2); text-wrap: wrap; }
+
+.meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); font: var(--body-small); }
+.meta li { display: flex; align-items: center; gap: var(--space-1); }
+
+/* SegmentedTabRow.kt. */
+.tabs { margin-top: var(--space-4); }
+.tabs-bar {
+  display: flex;
+  padding: 0 var(--space-1);
+  border-radius: var(--corner-small);
+  background: var(--terracotta-100);
+}
+.tabs-bar label {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 48px;
+  font: italic 400 1rem/1.25 var(--font);
   cursor: pointer;
 }
-button:disabled { opacity: 0.6; cursor: default; }
-button.secondary {
-  background: var(--white);
-  color: var(--terracotta-700);
-  border: 1px solid var(--terracotta-200);
-  border-radius: 12px;
-  padding: 0 1rem;
+/* The pill is drawn 4 px inside the row; all of the row is the touch target. */
+.tabs-bar label::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--space-1) 0;
+  border-radius: 5px;
+}
+.tabs-bar label { isolation: isolate; }
+.tabs-panel { position: relative; isolation: isolate; }
+.tabs-panels > .tabs-panel { display: none; }
+.tabs-input:nth-of-type(1):checked ~ .tabs-bar > label:nth-child(1),
+.tabs-input:nth-of-type(2):checked ~ .tabs-bar > label:nth-child(2) { color: var(--terracotta-800); font-weight: 700; }
+.tabs-input:nth-of-type(1):checked ~ .tabs-bar > label:nth-child(1)::before,
+.tabs-input:nth-of-type(2):checked ~ .tabs-bar > label:nth-child(2)::before { background: var(--white); }
+.tabs-input:nth-of-type(1):focus-visible ~ .tabs-bar > label:nth-child(1),
+.tabs-input:nth-of-type(2):focus-visible ~ .tabs-bar > label:nth-child(2) { outline: 3px solid var(--terracotta-700); outline-offset: -3px; border-radius: var(--corner-small); }
+.tabs-input:nth-of-type(1):checked ~ .tabs-panels > .tabs-panel:nth-child(1),
+.tabs-input:nth-of-type(2):checked ~ .tabs-panels > .tabs-panel:nth-child(2) { display: block; }
+
+.ingredients-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); margin: var(--space-4) 0; font: var(--body-small); }
+.ingredients-head p { margin: 0; }
+.count { font-style: italic; color: var(--text-secondary); }
+.tabs-panel .carrot { top: var(--space-8); right: var(--space-4); width: 64%; }
+.ingredients li { margin-bottom: var(--space-4); }
+.ingredients strong { font-weight: 600; }
+.steps { margin-top: var(--space-4); padding-left: 1.5rem; }
+.steps li { margin-bottom: var(--space-3); padding-left: var(--space-1); }
+
+.tips .tip { margin-bottom: var(--space-3); }
+.tip { display: flex; gap: var(--space-2); }
+.tip p { margin: 0; flex: 1; min-width: 0; }
+.tip .icon { margin-top: 4px; color: var(--terracotta-600); }
+.recipe + p { margin-top: var(--space-6); }
+
+/* RecipeCard.kt, two to a row. */
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--corner-small);
+  overflow: hidden;
+  background: var(--terracotta-100);
+}
+.card-image { height: 123px; }
+.card-image img { height: 100%; }
+.card-body { display: flex; flex: 1; flex-direction: column; padding: var(--space-2); }
+.card h3 { font: italic 700 0.875rem/1.4 var(--font); }
+.card h3 a {
+  color: var(--text);
+  text-decoration: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+/* The whole card is the link. */
+.card h3 a::after { content: ""; position: absolute; inset: 0; }
+.card h3 a:focus-visible { outline: 0; }
+.card:focus-within { outline: 3px solid var(--terracotta-700); outline-offset: 2px; }
+.card-summary {
+  margin: var(--space-1) 0 0;
+  font: 400 0.8125rem/1.4 var(--font);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.card-ai { margin: auto 0 0; padding-top: var(--space-2); font: 400 0.75rem/1.35 var(--font); color: var(--text-supporting); }
+
+/* ChefNavigationBar.kt (bottom_nav.html, not shown yet). */
+.bottom-nav {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--terracotta-50);
+}
+.bottom-nav a {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 80px;
+  font: 500 0.75rem/1.3 var(--font);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.bottom-nav .icon { width: 1.5rem; height: 1.5rem; stroke-width: 1.667; }
+.bottom-nav a[aria-current="page"] { color: var(--terracotta-700); font-weight: 700; }
+.bottom-nav a[aria-current="page"] .icon { color: var(--terracotta-600); }
+
+@media (forced-colors: active) {
+  .tabs-input:nth-of-type(1):checked ~ .tabs-bar > label:nth-child(1),
+  .tabs-input:nth-of-type(2):checked ~ .tabs-bar > label:nth-child(2) { border: 2px solid; }
 }
 
-.sign-in { display: grid; gap: 0.5rem; max-width: 24rem; margin: 1.5rem 0; }
-.sign-in label { font-weight: 600; }
-.sign-in input {
-  font: inherit;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--white);
-  color: inherit;
-  border: 1px solid var(--text-supporting);
-  border-radius: 12px;
+@media print {
+  .screen { max-width: none; min-height: 0; overflow: visible; }
+  header, .tabs-bar, .carrot, .wave, .bottom-nav, .more { display: none !important; }
+  .tabs-panels > .tabs-panel { display: block !important; }
+  .tabs-panel h2.visually-hidden {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: var(--space-6) 0 var(--space-3);
+    clip-path: none;
+  }
+  .hero { margin: 0; }
+  .hero img { height: auto; max-height: 9cm; }
 }
-.sign-in button { margin-top: 0.5rem; }
-.sign-in[hidden] { display: none; }
-.sign-in .hint { margin: 0; }
-.action { display: inline-block; padding: 0.6rem 0; }
-.error { color: var(--terracotta-800); margin: 0; font-weight: 600; }

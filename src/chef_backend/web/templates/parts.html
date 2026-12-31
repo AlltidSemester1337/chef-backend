@@ -1,0 +1,114 @@
+{# The app's shared parts: ui/components/ and the screens of the Android app.
+   Icons and decorations are inline SVG, styled from style.css (the CSP allows no inline
+   styles and no image of our own). #}
+
+{% macro icon(name) %}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  {% if name == "clock" %}
+  <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+  {% elif name == "bars" %}
+  <path d="M6 20v-9M12 20V4M18 20v-6"/>
+  {% elif name == "bulb" %}
+  <path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3Z"/>
+  {% elif name == "back" %}
+  <path d="M20 12H5m6-7-7 7 7 7"/>
+  {% elif name == "arrow" %}
+  <path d="m9 5 7 7-7 7"/>
+  {% elif name == "sign-out" %}
+  <path d="M14 4H5v16h9M10 12h11m-4-4 4 4-4 4"/>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{# WaveDivider.kt: three strokes, 94 px long waves. "mask" also fills everything under the
+   wave with the background colour, which cuts the bottom of the image above it.
+   "name" keeps the pattern id unique on the page. #}
+{% macro wave(name, mask=false) %}
+<svg class="wave wave-{{ name }}" width="100%" height="20" aria-hidden="true" focusable="false">
+  <pattern id="wave-{{ name }}" width="94" height="20" patternUnits="userSpaceOnUse">
+    {% if mask %}
+    <path class="wave-mask" d="M-23.5 7Q-11.75 10 0 7Q23.5 1 47 7T94 7T117.5 7V20H-23.5Z"/>
+    {% endif %}
+    <path class="wave-1" d="M-47 7.5Q-23.5 13.5 0 7.5T47 7.5T94 7.5T141 7.5"/>
+    <path class="wave-2" d="M-47 9.5Q-23.5 15.5 0 9.5T47 9.5T94 9.5T141 9.5"/>
+    <path class="wave-3" d="M-47 12.5Q-23.5 18.5 0 12.5T47 12.5T94 12.5T141 12.5"/>
+  </pattern>
+  <rect width="100%" height="20" fill="url(#wave-{{ name }})"/>
+</svg>
+{%- endmacro %}
+
+{# The carrot behind the ingredients and the sign-in forms (ic_recipe_carrot_decoration.xml). #}
+{% macro carrot() %}
+<svg class="carrot" viewBox="0 0 236 339" aria-hidden="true" focusable="false">
+  <path class="carrot-back" d="M3.04839 338.919C3.04839 338.919 -21.7784 71.7529 70.2701 94.0624C85.8358 97.835 108.009 110.677 108.009 110.677C108.009 110.677 81.9579 -26.4634 108.009 4.57172C120.591 19.5612 108.38 47.2786 126.878 51.8029C145.619 56.3868 146.51 7.36506 163.437 17.001C179.241 25.9972 149.81 53.1428 163.437 65.4751C178.27 78.8983 192.363 49.4869 211.79 51.8029C251.237 56.5058 135.723 122.878 135.723 122.878C135.723 122.878 153.221 129.005 163.437 135.079C248.901 185.888 3.04839 338.919 3.04839 338.919Z"/>
+  <path class="carrot-front" transform="translate(16)" d="M3.04839 338.919C3.04839 338.919 -21.7784 71.7529 70.2701 94.0624C85.8358 97.835 108.009 110.677 108.009 110.677C108.009 110.677 81.9579 -26.4634 108.009 4.57172C120.591 19.5612 108.38 47.2786 126.878 51.8029C145.619 56.3868 146.51 7.36506 163.437 17.001C179.241 25.9972 149.81 53.1428 163.437 65.4751C178.27 78.8983 192.363 49.4869 211.79 51.8029C251.237 56.5058 135.723 122.878 135.723 122.878C135.723 122.878 153.221 129.005 163.437 135.079C248.901 185.888 3.04839 338.919 3.04839 338.919Z"/>
+</svg>
+{%- endmacro %}
+
+{# InputField.kt: label, field and optional supporting text. #}
+{% macro field(name, label, type, autocomplete, placeholder, hint=none, minlength=none) %}
+<div class="field">
+  <label for="{{ name }}">{{ label }}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" autocomplete="{{ autocomplete }}"
+    placeholder="{{ placeholder }}"
+    {% if minlength %}minlength="{{ minlength }}"{% endif %}
+    {% if hint %}aria-describedby="{{ name }}-hint"{% endif %} required>
+  {% if hint %}
+  <p id="{{ name }}-hint" class="hint">{{ hint }}</p>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# One row of icon and text, as under the title in DetailScreen.kt. An item is (icon, text,
+   what the icon says, for screen readers, or ""). #}
+{% macro meta_row(items) %}
+<ul class="meta" role="list">
+  {% for name, text, says in items %}
+  <li>{{ icon(name) }} <span>{% if says %}<span class="visually-hidden">{{ says }}: </span>{% endif %}{{ text }}</span></li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{# SegmentedTabRow.kt without JavaScript: radio buttons choose the panel (arrow keys work),
+   and every panel is printed. The caller renders a panel's content from its key. #}
+{% macro tabs(name, label, items) %}
+<div class="tabs">
+  {% for key, title in items %}
+  <input class="tabs-input visually-hidden" type="radio" name="{{ name }}" id="{{ name }}-{{ key }}"
+    autocomplete="off" {% if loop.first %}checked{% endif %}>
+  {% endfor %}
+  <div class="tabs-bar" role="group" aria-label="{{ label }}">
+    {% for key, title in items %}
+    <label for="{{ name }}-{{ key }}">{{ title }}</label>
+    {% endfor %}
+  </div>
+  <div class="tabs-panels">
+    {% for key, title in items %}
+    <section class="tabs-panel">
+      <h2 class="visually-hidden">{{ title }}</h2>
+      {{ caller(key) }}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{%- endmacro %}
+
+{# RecipeCard.kt. The title's link covers the whole card. #}
+{% macro recipe_card(recipe) %}
+<li class="card">
+  <div class="card-image">
+    {% if recipe.image_url %}
+    <img src="{{ recipe.image_url }}" alt="" width="1024" height="1024">
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <h3><a href="/r/{{ recipe.id }}">{{ recipe.title }}</a></h3>
+    {% if recipe.summary %}
+    <p class="card-summary">{{ recipe.description }}</p>
+    {% endif %}
+    {% if recipe.ai_generated or recipe.image_url %}
+    <p class="card-ai">{% if recipe.ai_generated and recipe.image_url %}AI-generated recipe and image{% elif recipe.ai_generated %}AI-generated recipe{% else %}AI-generated image{% endif %}</p>
+    {% endif %}
+  </div>
+</li>
+{%- endmacro %}

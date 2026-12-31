@@ -1,30 +1,30 @@
 {% extends "base.html" %}
+{% from "parts.html" import carrot, field %}
 {% block title %}Create an account – Chef{% endblock %}
+{% block body_class %}form-screen{% endblock %}
 {% block content %}
+{{ carrot() }}
 <h1>Create an account</h1>
-<form id="sign-up" class="sign-in" method="post"
+<form id="sign-up" class="form" method="post"
   {% include "firebase_data.html" %}>
-  <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username" required>
-  <label for="password">Password</label>
-  <input id="password" name="password" type="password" autocomplete="new-password" minlength="6"
-    aria-describedby="password-hint" required>
-  <p id="password-hint" class="hint">At least 6 characters.</p>
+  {{ field("email", "Email", "email", "username", "name@email.com") }}
+  {{ field("password", "Password", "password", "new-password", "Password",
+      hint="At least 6 characters.", minlength=6) }}
   <p id="error" class="error" role="alert" hidden></p>
-  <button class="button" type="submit" disabled>Create account</button>
+  <button class="button button-wide" type="submit" disabled>Create account</button>
 </form>
-<div id="done" tabindex="-1" hidden>
+<div id="done" class="center" tabindex="-1" hidden>
   <h2>Check your email</h2>
   <p>If this address can have a new account, we have sent a verification email to it. Open the
     link in it, then come back and sign in.</p>
   <p>Nothing there? Look in your spam folder. Signing in lets you send it again. If you already
     had an account, sign in or reset your password.</p>
-  <p><a class="button" href="/signin">Sign in</a></p>
+  <p><a class="button button-wide" href="/signin">Sign in</a></p>
   <p><a class="action" href="/reset">Reset your password</a></p>
 </div>
 <noscript><p class="notice">Creating an account needs JavaScript.</p></noscript>
-<p>Already have an account? <a class="action" href="/signin">Sign in</a></p>
-<p class="hint">Read the <a href="{{ privacy_url }}">privacy policy</a> and
+<p class="center">Already have an account? <a class="action" href="/signin">Sign in</a></p>
+<p class="hint center">Read the <a href="{{ privacy_url }}">privacy policy</a> and
   <a href="{{ delete_account_url }}">how to delete your account</a>.</p>
 <script type="module" src="/signup.js"></script>
 {% endblock %}
