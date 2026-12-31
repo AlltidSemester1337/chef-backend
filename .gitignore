@@ -31,3 +31,6 @@ PROGRESS.md
 
 # Firebase emulator logs
 *-debug.log
+
+# Traces and screenshots of failed browser tests
+test-results/

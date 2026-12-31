@@ -33,12 +33,50 @@ uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
 
-The Firestore tests are skipped unless the emulator is running. CI runs them; to do the same
-locally (needs Node and Java 11 or later):
+The Firestore and Auth tests are skipped unless the emulators are running. CI runs them; to do
+the same locally (needs Node and Java 11 or later):
 
 ```bash
-npx firebase-tools@13.35.1 emulators:exec --only firestore --project demo-chef-backend "uv run pytest"
+npx firebase-tools@13.35.1 emulators:exec --only firestore,auth --project demo-chef-backend "uv run pytest"
 ```
+
+### Browser tests
+
+`tests/e2e` runs the recipe web app in Chromium and WebKit, both as an iPhone, against the
+emulators with synthetic data. They only run with `--e2e`. Once, to install the browsers
+(`--with-deps` also installs system packages and asks for `sudo`):
+
+```bash
+uv run playwright install --with-deps chromium webkit
+```
+
+Then:
+
+```bash
+npx firebase-tools@13.35.1 emulators:exec --only firestore,auth --project demo-chef-backend "uv run pytest tests/e2e --e2e"
+```
+
+The tests empty the emulators of the `demo-chef-backend` project before and after each test.
+Useful options: `--browser chromium` (one browser), `--headed` (watch it), `-k NAME` (one
+test), `--tracing retain-on-failure` (saved in `test-results/`; open a trace with
+`uv run playwright show-trace PATH`). CI uploads the traces of failed tests.
+
+**Adding a test:** put `def test_…(page: Page) -> None:` in a `tests/e2e/test_*.py` file.
+`page.goto("/")` goes to a web app started for that test. Fixtures and helpers:
+
+| Name | What it gives |
+| --- | --- |
+| `page` | An iPhone browser page. The internet is blocked, except the Firebase SDK's host |
+| `verified_user` | An account in the Auth emulator with `.uid`, `.email` and `.password` |
+| `PRIVATE_RECIPE_ID` (from `conftest`) | A seeded recipe that is not public |
+| `seed_recipe`, `recipe_document` (from `e2e_support`) | More recipes. `uid=verified_user.uid` makes one the user's own |
+
+Find elements by what the visitor sees (`page.get_by_role`, `get_by_label`, `get_by_text`)
+and check them with `expect(…)`, which waits, so no test needs to sleep.
+
+WebKit keeps the session cookie only over HTTPS, so the harness serves the app with a
+certificate made for the test run and passes the page's Auth emulator calls through the same
+origin (see `tests/e2e/conftest.py`). WebKit here is not Safari: check on a real iPhone too.
 
 ### Tool evaluations
 
