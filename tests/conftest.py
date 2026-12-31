@@ -1,4 +1,4 @@
-"""Keep the test suite hermetic: tests may only talk to the Firestore emulator.
+"""Keep the test suite hermetic: tests may only talk to the local emulators.
 
 This is an allowlist, not a blocklist of known-bad settings:
 
@@ -15,10 +15,12 @@ tests/test_hermetic.py proves each guard.
 """
 
 import os
+from pathlib import Path
 from typing import Any, NoReturn
 
 import google.auth
 import google.auth._default
+import pytest
 from google.cloud import firestore
 
 
@@ -52,3 +54,28 @@ firestore.Client.__init__ = _emulator_only_firestore  # type: ignore[method-assi
 
 os.environ["CHEF_ENVIRONMENT"] = "test"
 os.environ["CHEF_GCP_PROJECT_ID"] = ""
+
+
+E2E_DIRECTORY = Path(__file__).parent / "e2e"
+E2E_BROWSERS = ["chromium", "webkit"]
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--e2e", action="store_true", help="run the browser tests in tests/e2e")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    # pytest-playwright's --browser option; its default is Chromium only.
+    if config.getoption("--e2e") and not config.getoption("--browser"):
+        config.option.browser = E2E_BROWSERS
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Browser tests are opt-in: they need browsers and both emulators."""
+    browser_tests = [item for item in items if item.path.is_relative_to(E2E_DIRECTORY)]
+    for item in browser_tests:
+        item.add_marker(pytest.mark.e2e)
+        if not config.getoption("--e2e"):
+            item.add_marker(pytest.mark.skip(reason="browser test: run with --e2e"))
+    # Last: Playwright's event loop stays running, which would break later asyncio tests.
+    items.sort(key=lambda item: item in browser_tests)

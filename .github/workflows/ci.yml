@@ -22,10 +22,42 @@ jobs:
       - name: Type check
         run: uv run pyright
       # The runner has Node and several JDKs; this firebase-tools version needs Java 11+.
-      - name: Tests, with the Firestore emulator
+      - name: Tests, with the Firestore and Auth emulators
         run: >-
           npx --yes firebase-tools@13.35.1 emulators:exec
-          --only firestore --project demo-chef-backend "uv run pytest"
+          --only firestore,auth --project demo-chef-backend "uv run pytest"
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(uv run playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Downloads nothing on a cache hit; the system packages are installed every time.
+      - run: uv run playwright install --with-deps chromium webkit
+      - name: Browser tests, with the Firestore and Auth emulators
+        run: >-
+          npx --yes firebase-tools@13.35.1 emulators:exec
+          --only firestore,auth --project demo-chef-backend
+          "uv run pytest tests/e2e --e2e --tracing retain-on-failure --screenshot only-on-failure"
+      # Only synthetic data: the tests run against emulators.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   secrets-scan:
     runs-on: ubuntu-latest

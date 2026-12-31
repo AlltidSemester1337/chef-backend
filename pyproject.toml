@@ -26,9 +26,11 @@ dependencies = [
 [dependency-groups]
 dev = [
     "anthropic>=2.6.0",
+    "cryptography>=45",
     "httpx2>=2.13.1",
     "pyright>=1.1.390",
     "pytest>=8.3",
+    "pytest-playwright>=0.10.0",
     "ruff>=0.8",
 ]
 
@@ -49,10 +51,11 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "RUF"]
 
 [tool.pyright]
 include = ["src", "tests"]
-extraPaths = ["src", "scripts"]
+extraPaths = ["src", "scripts", "tests"]
 typeCheckingMode = "standard"
 strict = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
+markers = ["e2e: browser tests in tests/e2e, run with --e2e"]
