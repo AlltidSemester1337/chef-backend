@@ -1,0 +1,17 @@
+name: Temporary cookie probe
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run playwright install --with-deps chromium webkit
+      - run: uv run python scripts/tmp_cookie_probe.py chromium webkit
