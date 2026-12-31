@@ -68,7 +68,7 @@ test), `--tracing retain-on-failure` (saved in `test-results/`; open a trace wit
 | --- | --- |
 | `page` | An iPhone browser page. The internet is blocked, except the Firebase SDK's host |
 | `verified_user` | An account in the Auth emulator with `.uid`, `.email` and `.password` |
-| `PRIVATE_RECIPE_ID` (from `conftest`) | A seeded recipe that is not public |
+| `SHARED_RECIPE_ID` (from `conftest`) | A seeded community recipe that is not public |
 | `seed_recipe`, `recipe_document` (from `e2e_support`) | More recipes. `uid=verified_user.uid` makes one the user's own |
 
 Find elements by what the visitor sees (`page.get_by_role`, `get_by_label`, `get_by_text`)

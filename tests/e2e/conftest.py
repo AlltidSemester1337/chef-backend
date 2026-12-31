@@ -49,15 +49,16 @@ PUBLIC_RECIPES = {
     "e2e-public-soup": recipe_document("Tomato soup"),
     "e2e-public-salad": recipe_document("Lentil salad"),
 }
-PRIVATE_RECIPE_ID = "e2e-private-stew"
-PRIVATE_RECIPE = recipe_document("Secret stew")
+# Shared with the community but not public: any signed-in user may read it.
+SHARED_RECIPE_ID = "e2e-shared-stew"
+SHARED_RECIPE = recipe_document("Community stew", isFavourite=True)
 
 
 @pytest.fixture
 def emulators() -> Iterator[None]:
     """Emptied, seeded emulators; emptied again afterwards."""
     clear_emulators()
-    for recipe_id, document in (PUBLIC_RECIPES | {PRIVATE_RECIPE_ID: PRIVATE_RECIPE}).items():
+    for recipe_id, document in (PUBLIC_RECIPES | {SHARED_RECIPE_ID: SHARED_RECIPE}).items():
         seed_recipe(recipe_id, document)
     yield
     clear_emulators()

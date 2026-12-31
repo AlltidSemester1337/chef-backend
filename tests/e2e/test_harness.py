@@ -15,7 +15,7 @@ def test_the_browser_keeps_a_cookie_like_the_session_cookie(page: Page) -> None:
 
 
 def test_the_sign_in_page_can_call_the_auth_emulator(page: Page) -> None:
-    page.goto("/r/e2e-private-stew")
+    page.goto("/r/e2e-shared-stew")
 
     # The same URL form as the Firebase SDK uses against the emulator.
     ready = page.evaluate(
