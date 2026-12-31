@@ -1,20 +1,22 @@
 {% extends "base.html" %}
+{% from "parts.html" import carrot, field %}
 {% block title %}Reset your password – Chef{% endblock %}
+{% block body_class %}form-screen{% endblock %}
 {% block content %}
+{{ carrot() }}
 <h1>Reset your password</h1>
-<form id="reset" class="sign-in" method="post"
+<form id="reset" class="form" method="post"
   {% include "firebase_data.html" %}>
-  <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username" required>
+  {{ field("email", "Email", "email", "username", "name@email.com") }}
   <p id="error" class="error" role="alert" hidden></p>
-  <button class="button" type="submit" disabled>Send reset email</button>
+  <button class="button button-wide" type="submit" disabled>Send reset email</button>
 </form>
-<div id="done" tabindex="-1" hidden>
+<div id="done" class="center" tabindex="-1" hidden>
   <h2>Check your email</h2>
   <p>If there is an account for this address, we have sent a link for choosing a new password.
     Then come back and sign in.</p>
 </div>
 <noscript><p class="notice">Resetting a password needs JavaScript.</p></noscript>
-<p><a class="action" href="/signin">Back to sign in</a></p>
+<p class="center"><a class="action" href="/signin">Back to sign in</a></p>
 <script type="module" src="/reset.js"></script>
 {% endblock %}

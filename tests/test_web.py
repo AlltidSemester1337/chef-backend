@@ -1,6 +1,8 @@
 """The public recipe pages (chef_backend.web), with a fake repository."""
 
+import hashlib
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -9,6 +11,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from chef_backend.main import create_app as create_api_app
 from chef_backend.recipes.models import Recipe, RecipeVariant
@@ -115,7 +118,7 @@ def test_recipe_page_shows_the_recipe() -> None:
         "10 minutes",
         "25 minutes",
         "Easy",
-        "500 g tomatoes",
+        "<strong>500 g</strong> tomatoes",
         "Simmer.",
         "Add basil.",
         "AI-generated recipe",
@@ -160,8 +163,8 @@ def test_several_tips_are_a_list_and_one_is_a_paragraph() -> None:
 
     text = client_for(FakeRepository([several])).get("/r/soup").text
 
-    assert '<ul class="tips">' in text
-    assert "<li>Salt early.</li>" in text
+    assert '<ul class="tips" role="list">' in text
+    assert "<p>Salt early.</p>" in text
     assert "- -" not in text
     single = client_for(FakeRepository()).get("/r/soup").text
     assert "<p>Add basil.</p>" in single
@@ -214,7 +217,7 @@ def test_missing_fields_are_left_out() -> None:
 
 
 def test_hostile_recipe_text_is_escaped() -> None:
-    attack = '"><script>alert(1)</script>{{ 7*7 }}'
+    attack = '"><script>alert(1)</script>{{ 1234*4321 }}'
     hostile = make_recipe(
         title=attack,
         summary=attack,
@@ -230,7 +233,7 @@ def test_hostile_recipe_text_is_escaped() -> None:
         assert "<script" not in response.text
         assert "&lt;script&gt;" in response.text
         assert "script" not in Tags(response.text).names()
-        assert "49" not in response.text
+        assert "5332114" not in response.text
 
 
 @pytest.mark.parametrize(
@@ -403,7 +406,7 @@ def test_headers(path: str, status: int, cache: str) -> None:
         assert response.headers["x-robots-tag"] == "noindex"
         assert "set-cookie" not in response.headers
         assert response.headers["content-security-policy"] == (
-            "default-src 'none'; style-src 'self'; "
+            "default-src 'none'; style-src 'self'; font-src 'self'; "
             f"img-src https://firebasestorage.googleapis.com/v0/b/{BUCKET}/o/ "
             f"https://storage.googleapis.com/{BUCKET}/; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -440,10 +443,13 @@ def test_no_scripts_or_third_party_resources() -> None:
             assert tag not in {"script", "iframe", "form"}
             assert "style" not in attrs
             if tag == "link":
-                assert attrs["href"] == "/style.css"
+                assert (attrs["href"] or "").startswith("/style.css?v=")
     css = client.get("/style.css").text
     assert "@import" not in css
-    assert "url(" not in css
+    # The stylesheet loads nothing but our own fonts.
+    urls = re.findall(r"url\(([^)]*)\)", css)
+    assert urls
+    assert all(url.startswith('"/fonts/') for url in urls)
 
 
 def test_production_refuses_to_start_without_a_project() -> None:
@@ -470,7 +476,8 @@ loaded = [m for m in sys.modules if m.startswith("chef_backend.")]
 allowed = ("chef_backend.web", "chef_backend.recipes")
 assert all(m.startswith(allowed) for m in loaded), loaded
 paths = {route.path for route in app.routes}
-assert paths == {"/", "/r/{recipe_id}", "/style.css", "/robots.txt", "/favicon.ico"}, paths
+expected = {"/", "/r/{recipe_id}", "/style.css", "/fonts/{name}", "/robots.txt", "/favicon.ico"}
+assert paths == expected, paths
 """
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CHEF_", "GOOGLE_"))}
 
@@ -488,3 +495,140 @@ def test_the_api_has_none_of_the_public_pages() -> None:
         assert client.get(path).status_code == 404
     assert client.get("/openapi.json").status_code == 200
     assert client.get("/health").status_code == 200
+
+
+def font_urls(client: TestClient) -> list[str]:
+    return re.findall(r'url\("(/fonts/[^"]+)"\)', client.get("/style.css").text)
+
+
+def test_the_fonts_are_served_by_us_and_kept_by_the_browser() -> None:
+    client = client_for(FakeRepository())
+
+    urls = font_urls(client)
+
+    assert len(urls) == 4
+    for url in urls:
+        # The content's digest is in the name, so a changed file gets a new address.
+        assert re.fullmatch(r"/fonts/figtree-[a-z]+\.[0-9a-f]{12}\.woff2", url)
+        for method in ("GET", "HEAD"):
+            response = client.request(method, url)
+            assert response.status_code == 200
+            assert response.headers["content-type"] == "font/woff2"
+            assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+            assert response.headers["x-content-type-options"] == "nosniff"
+        assert client.get(url).content.startswith(b"wOF2")
+
+
+def test_the_font_licence_is_served_with_the_fonts() -> None:
+    response = client_for(FakeRepository()).get("/fonts/OFL.txt")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert "The Figtree Project Authors" in response.text
+    assert "SIL OPEN FONT LICENSE Version 1.1" in response.text
+
+
+@pytest.mark.parametrize(
+    "path", ["/fonts/figtree-regular.woff2", "/fonts/nothing", "/fonts/..%2Fmain.py"]
+)
+def test_only_the_fonts_are_served_from_the_font_address(path: str) -> None:
+    assert client_for(FakeRepository()).get(path).status_code == 404
+
+
+def test_a_new_stylesheet_gets_a_new_address() -> None:
+    client = client_for(FakeRepository())
+
+    links = [a for tag, a in Tags(client.get("/").text).tags if tag == "link"]
+
+    css = client.get(links[0]["href"] or "")
+    assert css.status_code == 200
+    digest = hashlib.sha256(css.content).hexdigest()[:12]
+    assert links[0]["href"] == f"/style.css?v={digest}"
+
+
+def test_ingredients_and_instructions_are_tabs_without_javascript() -> None:
+    page = Tags(client_for(FakeRepository()).get("/r/soup").text)
+
+    assert "script" not in page.names()
+    radios = [a for tag, a in page.tags if tag == "input"]
+    assert [a["type"] for a in radios] == ["radio", "radio"]
+    assert len({a["name"] for a in radios}) == 1
+    # Ingredients is the tab that is open first.
+    assert ["checked" in a for a in radios] == [True, False]
+    labels = [a["for"] for tag, a in page.tags if tag == "label"]
+    assert labels == [a["id"] for a in radios]
+    assert ("div", "group", "Recipe sections") in [
+        (tag, a.get("role"), a.get("aria-label")) for tag, a in page.tags
+    ]
+
+
+def test_both_tabs_are_printed_with_their_headings() -> None:
+    client = client_for(FakeRepository())
+
+    text = client.get("/r/soup").text
+    css = client.get("/style.css").text
+
+    assert '<h2 class="visually-hidden">Ingredients</h2>' in text
+    assert '<h2 class="visually-hidden">Instructions</h2>' in text
+    printed = css[css.index("@media print") :]
+    assert ".tabs-panels > .tabs-panel { display: block !important; }" in printed
+
+
+@pytest.mark.parametrize(
+    ("field", "heading"), [("instructions", "Ingredients"), ("ingredients", "Instructions")]
+)
+def test_one_of_the_two_needs_no_tabs(field: str, heading: str) -> None:
+    empty: dict[str, Any] = {field: []}
+    client = client_for(FakeRepository([make_recipe(**empty)]))
+
+    text = client.get("/r/soup").text
+
+    assert f"<h2>{heading}</h2>" in text
+    assert "<input" not in text
+    assert "Servings: 4" in text
+
+
+@pytest.mark.parametrize(
+    ("prep", "cooking", "shown"),
+    [
+        ("10 minutes", "25 minutes", "Prep 10 minutes, cook 25 minutes"),
+        ("10 minutes", "", "Prep 10 minutes"),
+        (" ", "25 minutes", "Cook 25 minutes"),
+        ("", "", ""),
+    ],
+)
+def test_times_are_one_line_as_in_the_app(prep: str, cooking: str, shown: str) -> None:
+    assert recipe_page(make_recipe(prepTime=prep, cookingTime=cooking), BUCKET).times == shown
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [("4", "Servings: 4"), ("4 servings", "4 servings"), (" 1 Serving", "1 Serving"), ("", "")],
+)
+def test_servings_are_named_once(stored: str, shown: str) -> None:
+    assert recipe_page(make_recipe(servings=stored), BUCKET).servings == shown
+
+
+@pytest.mark.parametrize("path", ["/", "/r/soup", "/r/unlisted"])
+def test_the_bottom_navigation_is_not_shown_yet(path: str) -> None:
+    assert "<nav" not in client_for(FakeRepository()).get(path).text
+
+
+def test_the_bottom_navigation_is_ready_to_be_shown() -> None:
+    templates = Environment(
+        loader=PackageLoader("chef_backend.web", "templates"),
+        autoescape=True,
+        undefined=StrictUndefined,
+    )
+
+    html = templates.get_template("bottom_nav.html").render(current="collections")
+
+    links = [a for tag, a in Tags(html).tags if tag == "a"]
+    assert [a["href"] for a in links] == ["/", "/generate", "/collections"]
+    assert [a.get("aria-current") for a in links] == [None, None, "page"]
+
+
+@pytest.mark.parametrize("path", ["/", "/r/soup", "/r/unlisted"])
+def test_no_inline_styles_or_handlers(path: str) -> None:
+    for _, attrs in Tags(client_for(FakeRepository()).get(path).text).tags:
+        assert not [name for name in attrs if name == "style" or name.startswith("on")]

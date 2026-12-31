@@ -162,6 +162,7 @@ def test_the_sign_in_page() -> None:
         "default-src": "'none'",
         "script-src": "'self' https://www.gstatic.com",
         "style-src": "'self'",
+        "font-src": "'self'",
         "connect-src": "'self' https://identitytoolkit.googleapis.com "
         "https://securetoken.googleapis.com",
         "base-uri": "'none'",

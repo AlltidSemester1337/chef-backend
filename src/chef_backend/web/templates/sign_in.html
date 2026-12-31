@@ -1,15 +1,20 @@
 {% extends "base.html" %}
+{% from "parts.html" import carrot %}
 {% block title %}Sign in – Chef{% endblock %}
+{% block body_class %}form-screen{% endblock %}
 {% block content %}
+{{ carrot() }}
 <h1>Sign in to see this recipe</h1>
-<p>Use the email and password of your Chef account.</p>
+<p class="center">Use the email and password of your Chef account.</p>
 {% set then = "reload" %}
 {% include "sign_in_form.html" %}
-<p>No account?</p>
-{% if account_creation %}
-<p><a class="action" href="/signup">Create an account</a></p>
-{% endif %}
-<p><a class="action" href="{{ beta_url }}">Join the Android beta</a></p>
-<p class="hint">The {% if account_creation %}beta {% endif %}sign-up page is in Swedish.</p>
+<div class="center">
+  <p>No account?</p>
+  {% if account_creation %}
+  <p><a class="action" href="/signup">Create an account</a></p>
+  {% endif %}
+  <p><a class="action" href="{{ beta_url }}">Join the Android beta</a></p>
+  <p class="hint">The {% if account_creation %}beta {% endif %}sign-up page is in Swedish.</p>
+</div>
 <script type="module" src="/signin.js"></script>
 {% endblock %}

@@ -1,61 +1,95 @@
 {% extends "base.html" %}
+{% from "parts.html" import icon, wave, carrot, meta_row, tabs %}
 {% block title %}{{ recipe.title }} – Chef{% endblock %}
 {% block meta %}
 {% with og_type="article", title=recipe.title, image=recipe.image_url, description=recipe.description %}
 {% include "social.html" %}
 {% endwith %}
 {% endblock %}
+{% block body_class %}{% if recipe.image_url %}has-hero{% endif %}{% endblock %}
+{% block brand_icon %}{% if recipe.image_url %}{{ icon("back") }} {% endif %}{% endblock %}
+
+{% macro ingredients() %}
+{{ carrot() }}
+<div class="ingredients-head">
+  <p class="count">{{ recipe.ingredients|length }} ingredient{% if recipe.ingredients|length != 1 %}s{% endif %}</p>
+  {% if recipe.servings %}
+  <p>{{ recipe.servings }}</p>
+  {% endif %}
+</div>
+<ul class="ingredients" role="list">
+  {% for amount, name in recipe.ingredients %}
+  <li>{% if amount %}<strong>{{ amount }}</strong> {% endif %}{{ name }}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro instructions() %}
+<ol class="steps">
+  {% for step in recipe.steps %}
+  <li class="text">{{ step }}</li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
 {% block content %}
-<article>
-  <h1>{{ recipe.title }}</h1>
+<article class="recipe">
   {% if recipe.image_url %}
-  <figure>
+  <figure class="hero">
     <img src="{{ recipe.image_url }}" alt="{{ recipe.title }}" width="1024" height="1024">
+    {{ wave("hero", mask=true) }}
     <figcaption>AI-generated image</figcaption>
   </figure>
+  {% endif %}
+  <h1>{{ recipe.title }}</h1>
+  {% set meta = [] %}
+  {% if recipe.times %}{% set _ = meta.append(("clock", recipe.times, "")) %}{% endif %}
+  {% if recipe.difficulty %}{% set _ = meta.append(("bars", recipe.difficulty, "Difficulty")) %}{% endif %}
+  {% if meta %}
+  {{ meta_row(meta) }}
+  {% endif %}
+  {% if recipe.summary %}
+  <p class="text">{{ recipe.summary }}</p>
   {% endif %}
   {% if recipe.ai_generated %}
   <p class="notice">AI-generated recipe. It may contain mistakes – always use your own judgment
     on cooking times, allergens and food safety.</p>
   {% endif %}
-  {% if recipe.summary %}
-  <p class="text">{{ recipe.summary }}</p>
+
+  {# Without ingredients the number of servings has no tab to sit in. #}
+  {% if recipe.servings and not recipe.ingredients %}
+  <p>{{ recipe.servings }}</p>
   {% endif %}
-  {% if recipe.facts %}
-  <dl class="facts">
-    {% for label, value in recipe.facts %}
-    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
-    {% endfor %}
-  </dl>
+  {% if recipe.ingredients and recipe.steps %}
+  {% call(key) tabs("section", "Recipe sections",
+      [("ingredients", "Ingredients"), ("instructions", "Instructions")]) %}
+  {% if key == "ingredients" %}{{ ingredients() }}{% else %}{{ instructions() }}{% endif %}
+  {% endcall %}
+  {% elif recipe.ingredients %}
+  <section class="tabs-panel">
+    <h2>Ingredients</h2>
+    {{ ingredients() }}
+  </section>
+  {% elif recipe.steps %}
+  <section>
+    <h2>Instructions</h2>
+    {{ instructions() }}
+  </section>
   {% endif %}
-  {% if recipe.ingredients %}
-  <h2>Ingredients</h2>
-  <ul class="ingredients">
-    {% for ingredient in recipe.ingredients %}
-    <li>{{ ingredient }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if recipe.steps %}
-  <h2>Instructions</h2>
-  <ol class="steps">
-    {% for step in recipe.steps %}
-    <li class="text">{{ step }}</li>
-    {% endfor %}
-  </ol>
-  {% endif %}
+
   {% if recipe.tips %}
+  {{ wave("divider") }}
   <h2>Tips and tricks</h2>
   {% if recipe.tips|length == 1 %}
-  <p>{{ recipe.tips[0] }}</p>
+  <div class="tip">{{ icon("bulb") }}<p>{{ recipe.tips[0] }}</p></div>
   {% else %}
-  <ul class="tips">
+  <ul class="tips" role="list">
     {% for tip in recipe.tips %}
-    <li>{{ tip }}</li>
+    <li class="tip">{{ icon("bulb") }}<p>{{ tip }}</p></li>
     {% endfor %}
   </ul>
   {% endif %}
   {% endif %}
 </article>
-<p><a href="/">More about Chef</a></p>
+<p><a class="action more" href="/">More about Chef {{ icon("arrow") }}</a></p>
 {% endblock %}

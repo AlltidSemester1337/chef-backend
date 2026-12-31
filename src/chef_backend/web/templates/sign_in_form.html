@@ -1,15 +1,14 @@
-<form id="sign-in" class="sign-in" method="post" data-then="{{ then }}"
+{% from "parts.html" import field %}
+<form id="sign-in" class="form" method="post" data-then="{{ then }}"
   {% include "firebase_data.html" %}>
-  <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username" required>
-  <label for="password">Password</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  {{ field("email", "Email", "email", "username", "name@email.com") }}
+  {{ field("password", "Password", "password", "current-password", "Password") }}
+  <p class="forgot"><a class="action" href="/reset">Forgot your password?</a></p>
   <p id="error" class="error" role="alert" hidden></p>
-  <button class="button" type="submit" disabled>Sign in</button>
+  <button class="button button-wide" type="submit" disabled>Sign in</button>
 </form>
-<div id="unverified" hidden>
-  <p><button id="resend" class="secondary" type="button">Send the verification email again</button></p>
+<div id="unverified" class="center" hidden>
+  <p><button id="resend" class="button button-outlined button-wide" type="button">Send the verification email again</button></p>
   <p id="resent" role="status"></p>
 </div>
 <noscript><p class="notice">Signing in needs JavaScript.</p></noscript>
-<p><a class="action" href="/reset">Forgot your password?</a></p>

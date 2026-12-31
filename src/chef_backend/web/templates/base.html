@@ -1,30 +1,34 @@
+{% from "parts.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#fffdfc">
   <title>{% block title %}Chef{% endblock %}</title>
   {% block meta %}{% endblock %}
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="{{ stylesheet_url }}">
 </head>
-<body>
-  <header>
-    <a class="brand" href="/">Chef</a>
-    {% if signed_in %}
-    <form method="post" action="/signout">
-      <button class="secondary" type="submit">Sign out</button>
-    </form>
-    {% endif %}
-  </header>
-  <main>
-    {% block content %}{% endblock %}
-  </main>
-  <footer>
-    <a href="{{ privacy_url }}">Privacy policy</a>
-    {% if account_creation %}
-    · <a href="{{ delete_account_url }}">Delete your account</a>
-    {% endif %}
-  </footer>
+<body class="{% block body_class %}{% endblock %}">
+  <div class="screen">
+    <header>
+      <a class="brand" href="/">{% block brand_icon %}{% endblock %}Chef</a>
+      {% if signed_in %}
+      <form method="post" action="/signout">
+        <button class="button button-quiet" type="submit">{{ icon("sign-out") }} Sign out</button>
+      </form>
+      {% endif %}
+    </header>
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+    <footer>
+      <a href="{{ privacy_url }}">Privacy policy</a>
+      {% if account_creation %}
+      · <a href="{{ delete_account_url }}">Delete your account</a>
+      {% endif %}
+    </footer>
+  </div>
 </body>
 </html>

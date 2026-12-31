@@ -8,6 +8,7 @@ Run with `uvicorn chef_backend.web.main:app`. Everything happens inside the requ
 (no background tasks or open connections), so the service can scale to zero.
 """
 
+import hashlib
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -51,7 +52,32 @@ PAGE_CACHE = f"public, max-age={int(CACHE_SECONDS)}"
 STATIC_CACHE = "public, max-age=3600"
 # Anything that depends on who is signed in.
 PRIVATE_CACHE = "private, no-store"
-STYLESHEET = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
+# A font's address carries a digest of its content, so browsers can keep it for good: a
+# changed file gets a new address.
+IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
+FONT_DIR = Path(__file__).parent / "fonts"
+FONT_LICENSE = (FONT_DIR / "OFL.txt").read_text(encoding="utf-8")
+
+
+def _digest(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()[:12]
+
+
+def _load_assets() -> tuple[str, dict[str, bytes]]:
+    """The stylesheet with the fonts' addresses in it, and the fonts by file name."""
+    stylesheet = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
+    fonts: dict[str, bytes] = {}
+    for path in sorted(FONT_DIR.glob("*.woff2")):
+        content = path.read_bytes()
+        name = f"{path.stem}.{_digest(content)}.woff2"
+        fonts[name] = content
+        stylesheet = stylesheet.replace(f"/fonts/{path.name}", f"/fonts/{name}")
+    return stylesheet, fonts
+
+
+STYLESHEET, FONTS = _load_assets()
+# So that new pages are not styled by the stylesheet a browser kept from before a release.
+STYLESHEET_URL = f"/style.css?v={_digest(STYLESHEET.encode())}"
 SCRIPTS = {
     name: (Path(__file__).parent / name).read_text(encoding="utf-8")
     for name in ("firebase.js", "signin.js", "reset.js", "signup.js")
@@ -119,7 +145,7 @@ def _security_headers(bucket: str | None) -> dict[str, str]:
     images = " ".join(image_url_prefixes(bucket)) or "'none'"
     return {
         "Content-Security-Policy": (
-            f"default-src 'none'; style-src 'self'; img-src {images}; "
+            f"default-src 'none'; style-src 'self'; font-src 'self'; img-src {images}; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         ),
         "X-Content-Type-Options": "nosniff",
@@ -144,7 +170,7 @@ def _form_headers(emulator: str | None) -> dict[str, str]:
     return {
         "Content-Security-Policy": (
             "default-src 'none'; script-src 'self' https://www.gstatic.com; style-src 'self'; "
-            f"connect-src {connect}; "
+            f"font-src 'self'; connect-src {connect}; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         ),
         # The browser API key is restricted by referrer, and Firebase Auth rejects requests
@@ -205,6 +231,7 @@ def create_app(
             delete_account_url=DELETE_ACCOUNT_URL,
             account_creation=account_creation,
             signed_in=signed_in,
+            stylesheet_url=STYLESHEET_URL,
             **context,
         )
         extra = signed_in_headers if signed_in else {}
@@ -340,6 +367,17 @@ def create_app(
     @app.api_route("/style.css", methods=["GET", "HEAD"])
     def stylesheet() -> Response:
         return Response(STYLESHEET, media_type="text/css", headers={"Cache-Control": STATIC_CACHE})
+
+    @app.api_route("/fonts/{name}", methods=["GET", "HEAD"])
+    def font(name: str) -> Response:
+        if name == "OFL.txt":
+            return PlainTextResponse(FONT_LICENSE, headers={"Cache-Control": STATIC_CACHE})
+        content = FONTS.get(name)
+        if content is None:
+            raise HTTPException(404)
+        return Response(
+            content, media_type="font/woff2", headers={"Cache-Control": IMMUTABLE_CACHE}
+        )
 
     # Crawling stays allowed: link preview bots must be able to read the tags, and
     # search engines must be able to see noindex.
