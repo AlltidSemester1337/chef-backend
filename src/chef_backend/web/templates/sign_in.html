@@ -3,19 +3,13 @@
 {% block content %}
 <h1>Sign in to see this recipe</h1>
 <p>Use the email and password of your Chef account.</p>
-<form id="sign-in" class="sign-in" method="post" data-api-key="{{ firebase.api_key }}"
-  data-app-id="{{ firebase.app_id }}" data-project-id="{{ firebase.project_id }}"
-  data-auth-domain="{{ firebase.auth_domain }}">
-  <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username" required>
-  <label for="password">Password</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required>
-  <p id="error" class="error" role="alert" hidden></p>
-  <button class="button" type="submit" disabled>Sign in</button>
-</form>
-<noscript><p class="notice">Signing in needs JavaScript.</p></noscript>
+{% set then = "reload" %}
+{% include "sign_in_form.html" %}
 <p>No account?</p>
+{% if account_creation %}
+<p><a class="action" href="/signup">Create an account</a></p>
+{% endif %}
 <p><a class="action" href="{{ beta_url }}">Join the Android beta</a></p>
-<p class="hint">The sign-up page is in Swedish.</p>
+<p class="hint">The {% if account_creation %}beta {% endif %}sign-up page is in Swedish.</p>
 <script type="module" src="/signin.js"></script>
 {% endblock %}

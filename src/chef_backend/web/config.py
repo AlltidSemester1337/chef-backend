@@ -21,6 +21,10 @@ class WebSettings(BaseSettings):
     # only the public recipes exist.
     firebase_web_api_key: str | None = None
     firebase_web_app_id: str | None = None
+    # Adds the page where visitors create an account. Needs sign-in (above), and the privacy
+    # policy must cover it before it is turned on. This hides the page only: what Firebase
+    # Auth accepts is set in the Firebase project.
+    web_account_creation: bool = False
 
 
 @lru_cache

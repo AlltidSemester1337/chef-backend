@@ -30,6 +30,13 @@ SECRET_TITLE = "Grandmothers private stew"
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
 
 
+@pytest.fixture(autouse=True)
+def no_emulator(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The whole suite may run next to the Auth emulator; these tests describe the service
+    # without it.
+    monkeypatch.delenv("FIREBASE_AUTH_EMULATOR_HOST", raising=False)
+
+
 def claims(**overrides: Any) -> Claims:
     return {
         "uid": VISITOR,
@@ -481,7 +488,7 @@ def test_both_sign_in_scripts_load_the_same_firebase_version() -> None:
 
     versions = {
         version
-        for name in ("web/signin.js", "mcp_server/static/login.js")
+        for name in ("web/firebase.js", "mcp_server/static/login.js")
         for version in re.findall(r"firebasejs/([\d.]+)/", (source / name).read_text())
     }
 

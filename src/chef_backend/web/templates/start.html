@@ -7,10 +7,16 @@
 {% endblock %}
 {% block content %}
 <h1>A recipe book you build together with an AI</h1>
+{% if signed_in %}
+<p class="notice">You’re signed in. Open a Chef recipe link to see the recipe.</p>
+{% elif account_creation %}
+<p><a class="button" href="/signup">Create an account</a></p>
+<p><a class="action" href="/signin">Sign in</a></p>
+{% endif %}
 <p>Chat your way to recipes, save the ones you like and follow them step by step while you cook.
   Chef is an Android app, made as a personal project.</p>
 <p><a class="button" href="{{ beta_url }}">Join the Android beta</a></p>
-<p class="hint">The sign-up page is in Swedish.</p>
+<p class="hint">The {% if account_creation %}beta {% endif %}sign-up page is in Swedish.</p>
 
 {% if recipes %}
 <h2>Recipes to try</h2>
